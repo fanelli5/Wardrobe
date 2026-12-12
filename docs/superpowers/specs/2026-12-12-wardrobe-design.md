@@ -188,23 +188,23 @@ Exact constants (weights, decay, number of candidates) are left to the builder, 
 
 Since data lives only on the phone, a gentle, dismissible banner appears on Today if there's no backup in the last 30 days, or after 10 new items since the last backup. It's never modal.
 
-## 9. Design system (from the owner's UI/UX Pro Max database)
+## 9. Design system (revised after owner review of mockup v1)
 
-Chosen via the UI/UX Pro Max design-system search, then adjusted. The tool's default suggestion for "fashion" was a pink palette and a scroll-storytelling landing pattern, neither of which fits a personal menswear utility app. These are the adjusted picks:
+Mockup v1 (warm stone + gold, DM Sans, all-caps tracked labels, identical rounded cards with soft shadows, flat clip-art garments) was rejected by the owner as looking "AI-generated." v2 fixes this. The principle: **the clothes are the design; the UI should look like a well-made native iOS app and otherwise get out of the way.**
 
-- **Style:** Minimalism / Swiss. Clean, spacious, grid-based, high contrast, essential. Clothing photos are the color. The UI stays neutral.
-- **Palette (light), from the database's "E-commerce Luxury" entry:**
-  - Primary `#1C1917`, on-primary `#FFFFFF`
-  - Background `#FAFAF9`, card `#FFFFFF`, foreground `#0C0A09`
-  - Muted-foreground: the database lists `#475569` (slate). Builder should swap in a warm-stone equivalent with at least 4.5:1 contrast so it doesn't clash with the stone palette.
-  - Border `#D6D3D1`
-  - Accent `#A16207` (muted gold), used sparingly: active tab, Suggest sparkle, focus ring
-  - Destructive `#DC2626`
-- **Dark mode:** follows the iPhone system setting. The builder derives dark tokens from the same stone scale (for example background `#0C0A09`, card `#1C1917`, border `#292524`, foreground `#FAFAF9`) with a lighter gold accent, verified at 4.5:1 or better for text.
-- **Typography:** DM Sans (400/500/700), self-hosted (no Google Fonts request, so it works offline). Small uppercase, letter-spaced slot labels. Large, tight-tracked screen titles.
-- **Icons:** Lucide (ISC license), SVG, consistent stroke. No emoji as icons.
-- **Motion (subtle tier):** 150 to 300ms, ease-out or gentle springs. Animate 1 or 2 key elements per view. Moments: row snap with a slight scale-up on the centered item, Suggest re-spin of rows (staggered), sheet slide-ups, crossfade from shimmer to cutout, "Wearing this" check animation. Fully honors `prefers-reduced-motion` (final state, no movement). Animations must be interruptible and never gate state changes.
-- **Touch and layout:** 44pt minimum targets, 8px or more between targets, `viewport-fit=cover` with safe-area insets, status bar styled for both modes, no horizontal swipes from the screen edge.
+- **Type:** the iPhone system font (SF Pro via `-apple-system`). Native, crisp, no download. iOS-style large titles (34pt bold), 17pt body, 13 to 15pt secondary. Sentence case everywhere. No all-caps labels, no letter-spaced eyebrows.
+- **Color (light):** canvas `#FFFFFF`, surface `#F3F3F1` (photo tiles, secondary buttons), ink `#16181D`, secondary text `#6A6D74`, hairlines `#E6E6E2`.
+- **Accent:** loden green `#36533F` (from wool loden cloth), used only for active tab, "+" actions, Keep state, the selected slot chip, and the logged confirmation.
+- **Dark mode:** follows the iPhone setting. iOS-native blacks and greys: canvas `#000000`, surface `#1C1C1E`, grouped cells `#2C2C2E`, secondary text `#98989F`, accent lightened to `#8DB597`.
+- **Photos:** cutouts sit directly on the canvas (Today) or on soft surface tiles (Closet), with at most a faint drop shadow in light mode. No card borders, no boxed shadows.
+- **Today rows:** the left column shows the slot name and the selected item's name, plus a "Keep" toggle (this replaces the lock icon). The strip shows large cutouts (about 96pt). Neighbors are dimmed and scaled down, and the strip edges fade out.
+- **Controls:** iOS conventions. "+" in the top-right of the nav bar (no raised center tab button), a 4-tab bar (Today, Closet, History, Settings) with a blurred translucent background, grouped list cells in sheets, and Cancel/Save in the sheet header.
+- **Copy:** plain sentences ("34° and cloudy, low of 22°", "Wear this outfit", "Logged for today", "Nothing yet / Add a watch"). No middle-dot meta strings.
+- **Icons:** Lucide (ISC) or equivalent line icons at iOS sizes.
+- **Motion:** the same subtle tier as before (150 to 300ms, interruptible, honors reduced motion). The signature moment is Suggest re-spinning the unkept rows with a short stagger.
+- **Touch and layout:** 44pt minimum targets, safe-area insets, no edge swipes.
+
+Reference: `mockup v2` (sent to owner 2026-12-12) is the visual source of truth for layout and styling.
 
 ## 10. Technical design
 
@@ -242,7 +242,7 @@ All versions are pinned at build time. Licenses are checked before adding any de
 ### 10.4 Background removal
 
 - Runs on the phone in a Web Worker via Transformers.js, using WebGPU when available and WASM otherwise.
-- **Model choice requires a spike on the actual iPhone before committing.** The candidate must be Apache-2.0/MIT licensed and work on general objects (not portrait-only models like MODNet). The leading candidate is ORMBG (Apache-2.0; an fp16 ONNX export is about 84MB). The builder may find a smaller Apache-licensed alternative. Pass criteria on iPhone 17 Pro: clean cutouts on clothing photos, under about 10 seconds per item, and no tab crash from memory.
+- **Model choice requires a spike on the actual iPhone before committing.** The candidate must be Apache-2.0/MIT licensed and work on general objects (not portrait-only models like MODNet). A reviewer reported that ORMBG is tuned for photos of people, so it is no longer the lead candidate (not independently verified). IS-Net general-use (the model rembg ships as `isnet-general-use`) produced clean cutouts on 27 real clothing photos in a server-side test on 2026-12-12; its license and a browser-ready ONNX build still need to be confirmed. The builder may find a smaller Apache-licensed alternative. Pass criteria on iPhone 17 Pro: clean cutouts on clothing photos, under about 10 seconds per item, and no tab crash from memory.
 - The model is downloaded once on first use (with a progress indicator) and cached for offline use. Settings offers "Download now."
 - Failure handling: if removal fails or the model isn't available (offline before first download), the item is saved with its original photo and cutoutStatus=pending. Pending items are retried automatically the next time the model is available. The owner can also choose "Use original instead."
 - If no model passes the spike, ship with the original photos plus a manual "tap to remove background later" path, and report back to the owner rather than silently downgrading.

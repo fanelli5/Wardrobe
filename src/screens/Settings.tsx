@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronUp, MapPin } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, newId, patchSettings } from '../db/db';
+import { db, localDate, newId, patchSettings } from '../db/db';
 import { useSettings, useSlots } from '../hooks/useData';
 import { geocode } from '../domain/weather';
 import { BackupError, exportBackup, importBackup, markBackedUp } from '../domain/backup';
@@ -19,34 +19,47 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
   const [finding, setFinding] = useState(false);
+  const [ready, setReady] = useState<File | null>(null);
 
   useEffect(() => {
     refreshModelState();
     navigator.storage?.estimate?.().then((e) => setUsage({ used: e.usage ?? 0, quota: e.quota ?? 0 })).catch(() => {});
   }, []);
-  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 2600); return () => clearTimeout(t); }, [msg]);
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 4000); return () => clearTimeout(t); }, [msg]);
 
+  // Step 1: build the file (slow). Step 2: share it from a fresh tap, because iOS only
+  // lets share() run right after a tap.
   async function doExport() {
     setBusy(true);
     try {
       const blob = await exportBackup();
-      const name = `Wardrobe backup ${new Date().toISOString().slice(0, 10)}.zip`;
-      const file = new File([blob], name, { type: 'application/zip' });
-      if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: 'Wardrobe backup' }); }
-        catch (e) { if ((e as Error).name === 'AbortError') return; throw e; }
-      } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      }
-      await markBackedUp();
-      setMsg('Backup exported');
+      const d = new Date();
+      const name = `Wardrobe backup ${localDate(d)}.zip`;
+      setReady(new File([blob], name, { type: 'application/zip' }));
     } catch {
       setMsg('Export failed. Try again with more free space.');
     } finally { setBusy(false); }
+  }
+
+  function shareReady() {
+    if (!ready) return;
+    const file = ready;
+    if (navigator.canShare?.({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Wardrobe backup' }).then(
+        async () => { await markBackedUp(); setReady(null); setMsg('Backup saved'); },
+        (e: Error) => {
+          if (e.name === 'AbortError') return;
+          setMsg(e.name === 'NotAllowedError' ? 'Tap Share backup again to save it.' : 'Sharing failed. Try again.');
+        },
+      );
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      markBackedUp().then(() => { setReady(null); setMsg('Backup downloaded'); });
+    }
   }
 
   async function doImport(file: File | undefined, mode: 'merge' | 'replace') {
@@ -95,7 +108,9 @@ export default function Settings() {
 
         <div className="lbl">Backup</div>
         <div className="list">
-          <button className="li action" onClick={doExport} disabled={busy}>Export backup</button>
+          {ready
+            ? <button className="li action" aria-label="Share backup" onClick={shareReady} style={{ fontWeight: 600 }}>Share backup<span className="v">{mb(ready.size)}</span></button>
+            : <button className="li action" onClick={doExport} disabled={busy}>{busy ? 'Preparing backup…' : 'Export backup'}</button>}
           <label className="li action" style={{ cursor: 'pointer' }}>Restore and add to closet
             <input type="file" accept=".zip,application/zip" hidden onChange={(e) => { doImport(e.target.files?.[0], 'merge'); e.target.value = ''; }} />
           </label>

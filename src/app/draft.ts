@@ -11,11 +11,13 @@ export interface Draft {
   initialised: boolean;
   /** The person changed something by hand; never replace their outfit automatically. */
   touched: boolean;
+  /** Closet contents the automatic suggestion was made from. */
+  basis: string;
   queue: Outfit[];
   queueKey: string;
 }
 
-const blank = (date = ''): Draft => ({ date, picks: {}, kept: [], source: 'manual', lastSuggestion: null, initialised: false, touched: false, queue: [], queueKey: '' });
+const blank = (date = ''): Draft => ({ date, picks: {}, kept: [], source: 'manual', lastSuggestion: null, initialised: false, touched: false, basis: '', queue: [], queueKey: '' });
 
 let draft: Draft = blank();
 const listeners = new Set<() => void>();

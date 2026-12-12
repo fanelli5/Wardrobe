@@ -73,14 +73,15 @@ export default function Today() {
   useEffect(() => {
     const d = getDraft();
     if (d.date !== today || !slots || !items || !logs || !affinityRows || !settings) return;
-    const realPick = Object.values(d.picks).some((v) => !!v && active.some((i) => i.id === v));
-    // Fill once per day, and again if the closet was empty the first time (first items just added).
-    if (d.initialised && (d.touched || realPick || !active.length)) return;
     if (fc.kind === 'loading' && !waitedForWeather) return;
+    const basis = active.map((i) => i.id).join(',');
     const mine = logs.find((l) => l.date === today);
-    if (mine) { setDraft({ initialised: true, picks: mine.picks, source: mine.source }); return; }
+    // Fill once per day. Until the person touches it, refresh when the closet changes
+    // (for example while they add their first items).
+    if (d.initialised && (d.touched || mine || d.basis === basis)) return;
+    if (mine) { setDraft({ initialised: true, basis, picks: mine.picks, source: mine.source }); return; }
     const o = runSuggest(new Set(), {});
-    setDraft({ initialised: true, ...(o ? { picks: o, source: 'suggestion' as const, lastSuggestion: o } : {}) });
+    setDraft({ initialised: true, basis, ...(o ? { picks: o, source: 'suggestion' as const, lastSuggestion: o } : {}) });
   }, [slots, items, logs, affinityRows, settings, fc.kind, waitedForWeather, today, runSuggest, draft.date, draft.initialised, active]);
 
   const hasPick = Object.values(picks).some((v) => !!v && active.some((i) => i.id === v));

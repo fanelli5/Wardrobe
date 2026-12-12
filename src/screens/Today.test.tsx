@@ -70,3 +70,11 @@ test('after adding first items to an empty closet, Today fills itself in', async
   await db.items.bulkAdd([it('s1', 'shirt', 'White oxford'), it('p1', 'pants', 'Raw denim'), it('f1', 'shoes', 'White sneakers')]);
   await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
 });
+
+test('an untouched suggestion refreshes when more items are added', async () => {
+  await db.items.bulkAdd([it('p1', 'pants', 'Raw denim')]);
+  render(<Today />);
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
+  await db.items.add(it('s1', 'shirt', 'White oxford'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Keep shirt' }).parentElement!.querySelector('.itemname')!.textContent).toBe('White oxford'));
+});

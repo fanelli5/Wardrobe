@@ -3,7 +3,7 @@
 Date: 2026-12-12
 Owner: Anthony Fanelli (GitHub: fanelli5)
 Repo: github.com/fanelli5/Wardrobe (public, MIT)
-Status: Draft, awaiting owner approval
+Status: Approved by owner 2026-12-12 ("Ok, i like it. Start building.")
 
 ## 1. Intent and why
 
@@ -76,6 +76,14 @@ Owner agreed to the web app as a beta.
 - Store product images are welcome as a source: he saves the image from the store's page (or takes a screenshot) and adds it like any photo.
 - $0 hard line.
 - Engineering and UI decisions are delegated to Claude as principal engineer and UI/UX lead. He wants it smooth and professional with subtle animations, using his UI/UX Pro Max database.
+
+## 7a. Assumptions made when the owner said to start building
+
+The owner did not answer these three questions, so the builder made the calls:
+- **Photos:** flat-lay, hanging, or store images. Photos of clothes being worn are out of scope for v1.
+- **One item, several slots:** each item has a primary slot plus optional "Also works as" slots (for example, an overshirt usable as Shirt or Jacket).
+- **Scale:** designed for 500+ items (thumbnails in lists, a backup streamed item by item).
+- **Bad cutouts:** "Redo cutout" and "Use original photo" in v1. A touch brush editor is deferred.
 
 ## 8. The product
 

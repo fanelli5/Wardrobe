@@ -48,7 +48,23 @@ try:
         pg.screenshot(path=f'{out}/04-closet.png')
         pg.get_by_role('tab', name='Today').click(); time.sleep(1)
         pg.screenshot(path=f'{out}/05-today.png')
-        pg.get_by_role('button', name='Suggest').click(); time.sleep(1.2)
+        # Swipe the shirt row by one item and check the label follows (review finding I3)
+        before = pg.evaluate("document.querySelector('[aria-label=\"Shirt choices\"]').parentElement.querySelector('.itemname').textContent")
+        pg.evaluate("(() => { const s = document.querySelector('[aria-label=\"Shirt choices\"]'); s.scrollBy({left: 102}); })()")
+        time.sleep(1.0)
+        after = pg.evaluate("document.querySelector('[aria-label=\"Shirt choices\"]').parentElement.querySelector('.itemname').textContent")
+        print('swipe label', before, '->', after)
+        assert before != after, 'swipe did not change the pick'
+        # Keep the shirt, then Suggest twice: the shirt must not change (review finding C1)
+        pg.get_by_role('button', name='Keep shirt').click()
+        for _ in range(2):
+            pg.get_by_role('button', name='Suggest').click(); time.sleep(1.2)
+        kept = pg.evaluate("document.querySelector('[aria-label=\"Shirt choices\"]').parentElement.querySelector('.itemname').textContent")
+        assert kept == after, f'Keep failed: {after} -> {kept}'
+        pg.get_by_role('tab', name='Closet').click(); time.sleep(0.4)
+        pg.get_by_role('tab', name='Today').click(); time.sleep(0.8)
+        assert pg.get_by_role('button', name='Keep shirt').get_attribute('aria-pressed') == 'true', 'draft lost on tab switch'
+        print('keep + tab switch OK')
         pg.screenshot(path=f'{out}/06-today-suggest.png')
         pg.get_by_role('button', name='Wear this outfit').click(); time.sleep(0.5)
         pg.screenshot(path=f'{out}/07-today-logged.png')

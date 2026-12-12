@@ -63,3 +63,10 @@ test('Wear uses the date at the moment of the tap', async () => {
     expect(await db.logs.get('2026-12-12')).toBeUndefined();
   } finally { vi.useRealTimers(); }
 });
+
+test('after adding first items to an empty closet, Today fills itself in', async () => {
+  render(<Today />);
+  expect((await screen.findAllByText('Nothing yet')).length).toBe(10);
+  await db.items.bulkAdd([it('s1', 'shirt', 'White oxford'), it('p1', 'pants', 'Raw denim'), it('f1', 'shoes', 'White sneakers')]);
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
+});

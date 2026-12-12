@@ -72,13 +72,16 @@ export default function Today() {
   // First look of the day: today's log if any, else the top suggestion.
   useEffect(() => {
     const d = getDraft();
-    if (d.initialised || d.date !== today || !slots || !items || !logs || !affinityRows || !settings) return;
+    if (d.date !== today || !slots || !items || !logs || !affinityRows || !settings) return;
+    const realPick = Object.values(d.picks).some((v) => !!v && active.some((i) => i.id === v));
+    // Fill once per day, and again if the closet was empty the first time (first items just added).
+    if (d.initialised && (d.touched || realPick || !active.length)) return;
     if (fc.kind === 'loading' && !waitedForWeather) return;
     const mine = logs.find((l) => l.date === today);
     if (mine) { setDraft({ initialised: true, picks: mine.picks, source: mine.source }); return; }
     const o = runSuggest(new Set(), {});
     setDraft({ initialised: true, ...(o ? { picks: o, source: 'suggestion' as const, lastSuggestion: o } : {}) });
-  }, [slots, items, logs, affinityRows, settings, fc.kind, waitedForWeather, today, runSuggest, draft.date, draft.initialised]);
+  }, [slots, items, logs, affinityRows, settings, fc.kind, waitedForWeather, today, runSuggest, draft.date, draft.initialised, active]);
 
   const hasPick = Object.values(picks).some((v) => !!v && active.some((i) => i.id === v));
 
@@ -121,13 +124,13 @@ export default function Today() {
   function pickFor(slotId: string, id: string | null) {
     setStagger(false);
     setDraft((d) => ({
-      initialised: true, picks: { ...d.picks, [slotId]: id }, lastSuggestion: null, queue: [], queueKey: '',
+      initialised: true, touched: true, picks: { ...d.picks, [slotId]: id }, lastSuggestion: null, queue: [], queueKey: '',
       source: d.source === 'suggestion' ? 'edited-suggestion' : d.source,
     }));
   }
 
   function toggleKeep(slotId: string) {
-    setDraft((d) => ({ kept: d.kept.includes(slotId) ? d.kept.filter((k) => k !== slotId) : [...d.kept, slotId], queue: [], queueKey: '' }));
+    setDraft((d) => ({ touched: true, kept: d.kept.includes(slotId) ? d.kept.filter((k) => k !== slotId) : [...d.kept, slotId], queue: [], queueKey: '' }));
   }
 
   return (

@@ -31,7 +31,7 @@ try:
         for i, f in enumerate(files):
             slot = os.path.basename(f).split('_')[0]
             pg.locator('input[aria-label="Choose photo"]').set_input_files(f)
-            pg.get_by_role('radio', name=NAMES[slot]).click()
+            pg.get_by_role('radio', name=NAMES[slot], exact=True).click()
             if i == 0:
                 pg.wait_for_selector('text=Background removed on your phone.', timeout=180000)
                 pg.screenshot(path=f'{out}/03-add-cutout.png')

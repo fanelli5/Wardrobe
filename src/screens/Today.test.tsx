@@ -11,7 +11,7 @@ beforeEach(async () => { resetDraft(); await db.delete(); await db.open(); await
 
 test('empty closet shows empty rows, Suggest is harmless, Wear is disabled', async () => {
   render(<Today />);
-  expect((await screen.findAllByText('Nothing yet')).length).toBe(10);
+  expect((await screen.findAllByText('Nothing yet')).length).toBe(13);
   fireEvent.click(screen.getByRole('button', { name: 'Suggest' }));
   expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(true);
   expect(await db.logs.count()).toBe(0);
@@ -66,7 +66,7 @@ test('Wear uses the date at the moment of the tap', async () => {
 
 test('after adding first items to an empty closet, Today fills itself in', async () => {
   render(<Today />);
-  expect((await screen.findAllByText('Nothing yet')).length).toBe(10);
+  expect((await screen.findAllByText('Nothing yet')).length).toBe(13);
   await db.items.bulkAdd([it('s1', 'shirt', 'White oxford'), it('p1', 'pants', 'Raw denim'), it('f1', 'shoes', 'White sneakers')]);
   await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
 });

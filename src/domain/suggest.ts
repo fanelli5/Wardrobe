@@ -1,5 +1,6 @@
 import type { Band, Item, Outfit, OutfitLog, Season, Slot } from './types';
 import { bandKey, pairKey } from './learn';
+import { MID_LAYER_IDS } from '../db/seed';
 
 export interface SuggestInput {
   slots: Slot[];
@@ -45,6 +46,7 @@ function wantsFill(slot: Slot, inp: SuggestInput, usage: (slotId: string) => num
     if (slot.id === 'coat') return COLD.includes(b);
     if (slot.id === 'jacket') return b === 'cool' || COLD.includes(b) || (b === 'warm' && inp.spread >= 15);
     if (slot.id === 'sunglasses') return inp.clear;
+    if (MID_LAYER_IDS.includes(slot.id)) return b === 'cool' || COLD.includes(b) || (b === 'warm' && inp.spread >= 15);
   }
   return usage(slot.id) >= 0.5;
 }
@@ -71,6 +73,11 @@ export function suggest(inp: SuggestInput): Outfit[] {
   });
   if (!plan.some((p) => !p.kept && p.pool.length)) return [];
 
+  // At most one mid-layer per outfit: a kept one wins, otherwise each candidate picks one at random.
+  const mid = plan.filter((p) => MID_LAYER_IDS.includes(p.slot.id));
+  const midKept = mid.some((p) => p.kept && inp.kept[p.slot.id]);
+  const midOpen = midKept ? [] : mid.filter((p) => !p.kept && p.pool.length);
+
   const score = (o: Outfit): number => {
     const ids = [...new Set(Object.values(o).filter((v): v is string => !!v))];
     let s = 0;
@@ -90,8 +97,10 @@ export function suggest(inp: SuggestInput): Outfit[] {
     const o: Outfit = {};
     const used = new Set<string>();
     for (const p of plan) if (p.kept && inp.kept[p.slot.id]) used.add(inp.kept[p.slot.id]!);
+    const midPick = midOpen.length ? midOpen[Math.floor(rng() * midOpen.length)].slot.id : null;
     for (const p of plan) {
       if (p.kept) { o[p.slot.id] = inp.kept[p.slot.id]; continue; }
+      if (MID_LAYER_IDS.includes(p.slot.id) && p.slot.id !== midPick) { o[p.slot.id] = null; continue; }
       const pool = p.pool.filter((i) => !used.has(i.id));
       const pick = pool.length ? pool[Math.floor(rng() * pool.length)] : null;
       o[p.slot.id] = pick ? pick.id : null;

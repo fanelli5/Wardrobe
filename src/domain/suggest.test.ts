@@ -112,3 +112,24 @@ test('reject lowers only pairs touching non-kept slots', () => {
   expect(d.get(pairKey('s1', 'p1'))).toBe(-1);
   expect(d.has(pairKey('p1', 'f1'))).toBe(false);
 });
+
+const layered = () => [...closet(), item('sweatshirt', { id: 'h1' }), item('overshirt', { id: 'o1' }), item('sweater', { id: 'w1' })];
+const MID = ['sweatshirt', 'overshirt', 'sweater'] as const;
+
+test('cool weather gets exactly one mid-layer, never two', () => {
+  const out = suggest(input({ items: layered(), band: 'cool', count: 20 }));
+  expect(out.length).toBeGreaterThan(0);
+  for (const o of out) expect(MID.filter((m) => o[m]).length).toBe(1);
+});
+
+test('hot weather gets no mid-layer', () => {
+  for (const o of suggest(input({ items: layered(), band: 'hot', count: 20 }))) for (const m of MID) expect(o[m]).toBeNull();
+});
+
+test('keeping a sweater leaves the other mid-layers empty', () => {
+  for (const o of suggest(input({ items: layered(), band: 'cold', kept: { sweater: 'w1' }, count: 20 }))) {
+    expect(o.sweater).toBe('w1');
+    expect(o.sweatshirt).toBeNull();
+    expect(o.overshirt).toBeNull();
+  }
+});

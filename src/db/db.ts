@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Affinity, Item, OutfitLog, Settings, Slot } from '../domain/types';
-import { DEFAULT_SLOTS } from './seed';
+import { DEFAULT_SLOTS, MID_LAYER_IDS } from './seed';
 
 export class WardrobeDB extends Dexie {
   slots!: EntityTable<Slot, 'id'>;
@@ -28,8 +28,27 @@ export const DEFAULT_SETTINGS: Settings = { id: 'settings', units: 'F', itemsSin
 export async function ensureSeeded(): Promise<void> {
   await db.transaction('rw', db.slots, db.settings, async () => {
     if ((await db.slots.count()) === 0) await db.slots.bulkAdd(DEFAULT_SLOTS.map((s) => ({ ...s })));
+    else await addMissingMidLayers();
     if (!(await db.settings.get('settings'))) await db.settings.add({ ...DEFAULT_SETTINGS });
   });
+}
+
+/**
+ * Installs from before the mid-layer update have 10 slots. Insert any missing mid-layer slot
+ * right after Jacket (in the person's current order) without touching an existing slot.
+ * A slot the person already made with the same name counts as present.
+ */
+async function addMissingMidLayers(): Promise<void> {
+  const existing = await db.slots.toArray();
+  const ids = new Set(existing.map((s) => s.id));
+  const names = new Set(existing.map((s) => s.name.trim().toLowerCase()));
+  const missing = DEFAULT_SLOTS.filter((d) => MID_LAYER_IDS.includes(d.id) && !ids.has(d.id) && !names.has(d.name.toLowerCase()));
+  if (!missing.length) return;
+  const orders = existing.map((s) => s.order).sort((a, b) => a - b);
+  const anchor = existing.find((s) => s.id === 'jacket')?.order ?? orders[orders.length - 1];
+  const next = orders.find((o) => o > anchor) ?? anchor + 1;
+  const step = (next - anchor) / (missing.length + 1);
+  await db.slots.bulkAdd(missing.map((d, i) => ({ ...d, order: anchor + step * (i + 1) })));
 }
 
 export async function getSettings(): Promise<Settings> {

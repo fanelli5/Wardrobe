@@ -27,6 +27,8 @@ export interface Item {
   cutout?: Blob;
   thumb: Blob;
   cutoutStatus: CutoutStatus;
+  /** Cutout runs started but not finished. A run that kills the page never gets to record its own failure. */
+  cutoutAttempts?: number;
   archived: boolean;
   createdAt: number;
   updatedAt: number;

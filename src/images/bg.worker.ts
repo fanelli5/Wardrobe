@@ -4,19 +4,23 @@ import { cleanMask } from './mask';
 
 const SIZE = 1024;
 const CACHE = 'wardrobe-model-v1';
-let session: ort.InferenceSession | null = null;
+let sessionP: Promise<ort.InferenceSession> | null = null;
+let loaded = false;
 
 ort.env.wasm.numThreads = 1;
 
-type In = { type: 'load'; modelUrl: string } | { type: 'run'; id: number; pixels: Uint8ClampedArray; modelUrl: string };
+type In = { type: 'load'; modelUrl: string; bytes: number } | { type: 'run'; id: number; pixels: Uint8ClampedArray; modelUrl: string; bytes: number };
 
-async function fetchModel(url: string): Promise<ArrayBuffer> {
+async function fetchModel(url: string, expected: number): Promise<ArrayBuffer> {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(url);
-  if (hit) return hit.arrayBuffer();
-  const res = await fetch(url);
+  if (hit) {
+    const buf = await hit.arrayBuffer();
+    if (buf.byteLength === expected) return buf;
+    await cache.delete(url); // a bad copy from an interrupted or hijacked download
+  }
+  const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok || !res.body) throw new Error(`Model download failed (${res.status})`);
-  const total = Number(res.headers.get('content-length')) || 0;
   const reader = res.body.getReader();
   const parts: Uint8Array[] = [];
   let got = 0;
@@ -25,8 +29,9 @@ async function fetchModel(url: string): Promise<ArrayBuffer> {
     if (done) break;
     parts.push(value);
     got += value.length;
-    if (total) postMessage({ type: 'progress', loaded: got, total });
+    postMessage({ type: 'progress', loaded: got, total: expected });
   }
+  if (got !== expected) throw new Error('Model download was incomplete. Check your connection and try again.');
   const buf = new Uint8Array(got);
   let o = 0;
   for (const p of parts) { buf.set(p, o); o += p.length; }
@@ -34,17 +39,25 @@ async function fetchModel(url: string): Promise<ArrayBuffer> {
   return buf.buffer;
 }
 
-async function ensure(url: string) {
-  if (session) return session;
-  const bytes = await fetchModel(url);
-  session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-  return session;
+function ensure(url: string, expected: number): Promise<ort.InferenceSession> {
+  sessionP ??= (async () => {
+    const bytes = await fetchModel(url, expected);
+    try {
+      const s = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      loaded = true;
+      return s;
+    } catch (e) {
+      await (await caches.open(CACHE)).delete(url);
+      throw e;
+    }
+  })().catch((e) => { sessionP = null; throw e; });
+  return sessionP;
 }
 
 self.onmessage = async (e: MessageEvent<In>) => {
   const m = e.data;
   try {
-    const s = await ensure(m.modelUrl);
+    const s = await ensure(m.modelUrl, m.bytes);
     if (m.type === 'load') { postMessage({ type: 'loaded' }); return; }
     const px = m.pixels;
     const n = SIZE * SIZE;
@@ -68,7 +81,7 @@ self.onmessage = async (e: MessageEvent<In>) => {
     const clean = cleanMask(mask, SIZE, SIZE);
     postMessage({ type: 'done', id: m.id, mask: clean }, { transfer: [clean.buffer] });
   } catch (err) {
-    const phase = session ? 'run' : 'load';
+    const phase = loaded ? 'run' : 'load';
     postMessage({ type: 'error', id: m.type === 'run' ? m.id : -1, phase, message: String((err as Error)?.message ?? err) });
   }
 };

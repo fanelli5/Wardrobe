@@ -127,7 +127,7 @@ export default function Settings() {
             <button className="li action" onClick={() => downloadModel().then(() => processPending()).catch(() => {})}>Download now</button>
           )}
           {!!pending && (
-            <button className="li action" onClick={async () => { await db.items.where('cutoutStatus').equals('failed').modify({ cutoutStatus: 'pending' }); processPending(); }}>
+            <button className="li action" onClick={async () => { await db.items.where('cutoutStatus').equals('failed').modify({ cutoutStatus: 'pending', cutoutAttempts: 0 }); processPending(); }}>
               Retry waiting items ({pending})
             </button>
           )}

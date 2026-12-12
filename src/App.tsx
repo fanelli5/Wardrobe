@@ -19,7 +19,11 @@ export default function App() {
 
   useEffect(() => {
     ensureSeeded().then(async () => {
-      if (typeof Worker !== 'undefined') processPending();
+      if (typeof Worker !== 'undefined') {
+        // Give the first screen a moment before heavy work, and resume when the connection returns.
+        setTimeout(() => processPending(), 3000);
+        window.addEventListener('online', () => processPending());
+      }
       // Ask iOS to keep our data; only granted reliably for Home Screen apps.
       if (isStandalone() && navigator.storage?.persist && !(await getSettings()).persisted) {
         const ok = await navigator.storage.persist().catch(() => false);

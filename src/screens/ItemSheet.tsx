@@ -32,7 +32,7 @@ export function ItemSheet({ item, onClose }: { item: Item | null; onClose: () =>
     });
   }
   async function redo() {
-    await db.items.update(cur!.id, { cutoutStatus: 'pending', updatedAt: Date.now() });
+    await db.items.update(cur!.id, { cutoutStatus: 'pending', cutoutAttempts: 0, updatedAt: Date.now() });
     processPending();
   }
   async function useOriginal() {

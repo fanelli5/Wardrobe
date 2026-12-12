@@ -55,10 +55,8 @@ test('toUnits converts for display', () => {
 });
 
 test('fetchForecast gives up instead of hanging', async () => {
-  const f = vi.fn(async (_u: string, init?: RequestInit) => {
-    expect(init?.signal).toBeTruthy();
-    return new Response('{}', { status: 500 });
-  });
-  await expect(fetchForecast(1, 2, f as unknown as typeof fetch)).rejects.toThrow();
-  expect(f).toHaveBeenCalled();
+  let seen: AbortSignal | undefined;
+  const f = vi.fn(async (_u: string, init?: RequestInit) => { seen = init?.signal ?? undefined; return new Response('{}', { status: 500 }); });
+  await expect(fetchForecast(1, 2, f as unknown as typeof fetch)).rejects.toThrow('Weather request failed');
+  expect(seen).toBeInstanceOf(AbortSignal);
 });

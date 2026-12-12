@@ -76,7 +76,7 @@ export default function Settings() {
   return (
     <>
       <header className="nav"><h1 className="lt">Settings</h1></header>
-      <div className="sheet-body" style={{ paddingTop: 16 }}>
+      <div className="settings">
         <div className="lbl">Weather</div>
         <div className="list">
           <button className="li" onClick={() => setFinding((v) => !v)}>Location<span className="v">{s.location?.name ?? 'Not set'}</span></button>

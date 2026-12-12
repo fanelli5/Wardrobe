@@ -198,6 +198,10 @@ a { color: var(--accent); text-decoration: none; }
 .li.action { color: var(--accent); }
 .foot { font-size: 13px; color: var(--ink2); margin: -12px 14px 20px; line-height: 1.4; }
 
+/* Settings: grouped iOS-style lists */
+.settings { padding: 16px 16px 24px; }
+@media (prefers-color-scheme: light) { .screen:has(.settings) { background: #f2f2f7; } .settings .list { background: #fff; } .settings .pill:not(.on) { background: var(--surface); } }
+
 /* History */
 .log { display: flex; flex-direction: column; gap: 8px; padding: 14px 20px; position: relative; width: 100%; text-align: left; }
 .log + .log::before { content: ""; position: absolute; top: 0; left: 20px; right: 0; height: 1px; background: var(--line); }

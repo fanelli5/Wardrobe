@@ -23,6 +23,8 @@ export default function History() {
   const byId = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items]);
   const st = useMemo(() => (items && logs ? stats(items, logs, today) : null), [items, logs, today]);
 
+  const slotName = (id: string) => slots?.find((s) => s.id === id)?.name ?? 'Item';
+  const label = (i: Item) => i.name || slotName(i.slotId);
   const ordered = (l: OutfitLog): Item[] =>
     (slots ?? []).map((s) => l.picks[s.id]).filter((id): id is string => !!id).map((id) => byId.get(id)).filter((i): i is Item => !!i);
 
@@ -42,9 +44,9 @@ export default function History() {
         <div className="emptystate"><h2>No outfits yet</h2><p>When you tap Wear this outfit on Today, it shows up here. Wardrobe learns your taste from what you log.</p></div>
       ) : (
         <>
-          {st && st.mostWorn.length > 0 && <Strip title="Most worn" items={st.mostWorn.map((m) => m.item)} sub={(i) => `${st.mostWorn.find((m) => m.item.id === i.id)!.count}×`} />}
-          {st && st.idle.length > 0 && <Strip title="Not worn in 2 months" items={st.idle} />}
-          {st && st.never.length > 0 && <Strip title="Never worn" items={st.never} />}
+          {st && st.mostWorn.length > 0 && <Strip title="Most worn" items={st.mostWorn.map((m) => m.item)} label={label} sub={(i) => `Worn ${st.mostWorn.find((m) => m.item.id === i.id)!.count}×`} />}
+          {st && st.idle.length > 0 && <Strip title="Not worn in 2 months" items={st.idle} label={label} />}
+          {st && st.never.length > 0 && <Strip title="Never worn" items={st.never} label={label} />}
           <section className="group" aria-label="Outfits"><div className="gh"><h2>Outfits</h2></div></section>
           <div>
             {(logs ?? []).map((l) => (
@@ -76,13 +78,13 @@ export default function History() {
   );
 }
 
-function Strip({ title, items, sub }: { title: string; items: Item[]; sub?: (i: Item) => string }) {
+function Strip({ title, items, sub, label }: { title: string; items: Item[]; sub?: (i: Item) => string; label: (i: Item) => string }) {
   return (
     <section aria-label={title}>
       <div className="group" style={{ paddingBottom: 0 }}><div className="gh"><h2>{title}</h2><span>{items.length}</span></div></div>
       <div className="stat">
         {items.slice(0, 12).map((i) => (
-          <div className="cell" key={i.id}><ItemTile item={i} /><p>{i.name || 'Item'}</p>{sub && <small>{sub(i)}</small>}</div>
+          <div className="cell" key={i.id}><ItemTile item={i} /><p>{label(i)}</p>{sub && <small>{sub(i)}</small>}</div>
         ))}
       </div>
     </section>

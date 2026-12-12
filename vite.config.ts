@@ -33,6 +33,7 @@ export default defineConfig({
     }),
   ],
   worker: { format: 'es' },
+  optimizeDeps: { exclude: ['onnxruntime-web'], include: ['dexie', 'fflate', 'react', 'react-dom', 'react-dom/client', 'motion/react', 'lucide-react'] },
   test: {
     environment: 'jsdom',
     globals: true,

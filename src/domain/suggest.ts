@@ -1,0 +1,105 @@
+import type { Band, Item, Outfit, OutfitLog, Season, Slot } from './types';
+import { bandKey, pairKey } from './learn';
+
+export interface SuggestInput {
+  slots: Slot[];
+  items: Item[];
+  affinity: Map<string, number>;
+  logs: OutfitLog[];
+  today: string; // local YYYY-MM-DD
+  band: Band | null;
+  spread: number; // forecast high minus low, °F
+  season: Season;
+  clear: boolean;
+  kept: Outfit; // only the slots the person chose to keep
+  count: number;
+  rng?: () => number;
+}
+
+const CANDIDATES = 300;
+const COLD: Band[] = ['cold', 'freezing'];
+const WARMISH: Band[] = ['hot', 'warm'];
+
+function daysBetween(a: string, b: string): number {
+  const [y1, m1, d1] = a.split('-').map(Number);
+  const [y2, m2, d2] = b.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+function eligible(item: Item, slotId: string, inp: SuggestInput): boolean {
+  if (item.archived) return false;
+  if (item.slotId !== slotId && !item.alsoSlotIds.includes(slotId)) return false;
+  if (item.seasons.length && !item.seasons.includes(inp.season)) return false;
+  if (inp.band && item.warmth) {
+    if (item.warmth === 'heavy' && WARMISH.includes(inp.band)) return false;
+    if (item.warmth === 'light' && COLD.includes(inp.band) && (slotId === 'coat' || slotId === 'jacket')) return false;
+  }
+  return true;
+}
+
+/** Should this slot get an item today (before checking that one exists)? */
+function wantsFill(slot: Slot, inp: SuggestInput, usage: (slotId: string) => number): boolean {
+  if (slot.core) return true;
+  const b = inp.band;
+  if (b) {
+    if (slot.id === 'coat') return COLD.includes(b);
+    if (slot.id === 'jacket') return b === 'cool' || COLD.includes(b) || (b === 'warm' && inp.spread >= 15);
+    if (slot.id === 'sunglasses') return inp.clear;
+  }
+  return usage(slot.id) >= 0.5;
+}
+
+export function suggest(inp: SuggestInput): Outfit[] {
+  const rng = inp.rng ?? Math.random;
+  const slots = inp.slots.filter((s) => !s.hidden).sort((a, b) => a.order - b.order);
+
+  const bandLogs = inp.logs.filter((l) => l.date !== inp.today && (!inp.band || l.weather?.band === inp.band));
+  const usage = (slotId: string) => (bandLogs.length ? bandLogs.filter((l) => !!l.picks[slotId]).length / bandLogs.length : 0);
+
+  const lastWorn = new Map<string, number>();
+  for (const l of inp.logs) {
+    if (l.date === inp.today) continue;
+    const d = daysBetween(l.date, inp.today);
+    if (d <= 0) continue;
+    for (const id of Object.values(l.picks)) if (id) lastWorn.set(id, Math.min(lastWorn.get(id) ?? Infinity, d));
+  }
+
+  const plan = slots.map((slot) => {
+    if (slot.id in inp.kept) return { slot, kept: true, pool: [] as Item[] };
+    const pool = wantsFill(slot, inp, usage) ? inp.items.filter((i) => eligible(i, slot.id, inp)) : [];
+    return { slot, kept: false, pool };
+  });
+  if (!plan.some((p) => !p.kept && p.pool.length)) return [];
+
+  const score = (o: Outfit): number => {
+    const ids = [...new Set(Object.values(o).filter((v): v is string => !!v))];
+    let s = 0;
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) s += inp.affinity.get(pairKey(ids[i], ids[j])) ?? 0;
+    if (inp.band) for (const id of ids) s += 0.5 * (inp.affinity.get(bandKey(id, inp.band)) ?? 0);
+    for (const id of ids) {
+      const d = lastWorn.get(id);
+      if (d === 1) s -= 3;
+      else if (d === 2) s -= 2;
+      else if (d === 3) s -= 1;
+    }
+    return s;
+  };
+
+  const seen = new Map<string, { o: Outfit; s: number }>();
+  for (let c = 0; c < CANDIDATES; c++) {
+    const o: Outfit = {};
+    const used = new Set<string>();
+    for (const p of plan) if (p.kept && inp.kept[p.slot.id]) used.add(inp.kept[p.slot.id]!);
+    for (const p of plan) {
+      if (p.kept) { o[p.slot.id] = inp.kept[p.slot.id]; continue; }
+      const pool = p.pool.filter((i) => !used.has(i.id));
+      const pick = pool.length ? pool[Math.floor(rng() * pool.length)] : null;
+      o[p.slot.id] = pick ? pick.id : null;
+      if (pick) used.add(pick.id);
+    }
+    const key = JSON.stringify(o);
+    if (seen.has(key)) continue;
+    seen.set(key, { o, s: score(o) + rng() * 0.3 });
+  }
+  return [...seen.values()].sort((a, b) => b.s - a.s).slice(0, inp.count).map((x) => x.o);
+}

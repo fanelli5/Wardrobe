@@ -1,0 +1,114 @@
+import { suggest, type SuggestInput } from './suggest';
+import { applyLog, applyReject, pairKey } from './learn';
+import { DEFAULT_SLOTS } from '../db/seed';
+import type { Item, OutfitLog } from './types';
+
+function rng(seed = 1) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
+const blob = new Blob(['x']);
+let n = 0;
+function item(slotId: string, extra: Partial<Item> = {}): Item {
+  n += 1;
+  return { id: extra.id ?? `${slotId}${n}`, slotId, alsoSlotIds: [], seasons: ['spring', 'summer', 'fall', 'winter'], original: blob, thumb: blob, cutoutStatus: 'done', archived: false, createdAt: n, updatedAt: n, ...extra };
+}
+function input(p: Partial<SuggestInput>): SuggestInput {
+  return { slots: DEFAULT_SLOTS, items: [], affinity: new Map(), logs: [], today: '2026-12-12', band: 'cool', spread: 10, season: 'winter', clear: false, kept: {}, count: 5, rng: rng(), ...p };
+}
+const closet = () => [item('shirt', { id: 's1' }), item('shirt', { id: 's2' }), item('pants', { id: 'p1' }), item('shoes', { id: 'f1' }), item('coat', { id: 'c1', warmth: 'heavy' }), item('jacket', { id: 'j1', warmth: 'heavy' }), item('jacket', { id: 'j2', warmth: 'light' }), item('sunglasses', { id: 'g1' })];
+
+test('returns [] for an empty closet without throwing', () => {
+  expect(suggest(input({}))).toEqual([]);
+});
+
+test('core slots are filled and coat is None when warm', () => {
+  const [o] = suggest(input({ items: closet(), band: 'warm' }));
+  expect(o.shirt).toMatch(/^s/);
+  expect(o.pants).toBe('p1');
+  expect(o.shoes).toBe('f1');
+  expect(o.coat).toBeNull();
+});
+
+test('coat is filled when freezing', () => {
+  const [o] = suggest(input({ items: closet(), band: 'freezing' }));
+  expect(o.coat).toBe('c1');
+});
+
+test('heavy items are never suggested when hot', () => {
+  for (const o of suggest(input({ items: closet(), band: 'hot', count: 20 }))) {
+    expect(o.jacket).not.toBe('j1');
+    expect(o.coat).toBeNull();
+  }
+});
+
+test('light jacket is excluded in cold, heavy one chosen', () => {
+  for (const o of suggest(input({ items: closet(), band: 'cold', count: 10 }))) expect(o.jacket).toBe('j1');
+});
+
+test('jacket in warm only with a big daily spread', () => {
+  const items = closet().filter((i) => i.id !== 'j1');
+  expect(suggest(input({ items, band: 'warm', spread: 10 }))[0].jacket).toBeNull();
+  expect(suggest(input({ items, band: 'warm', spread: 15 }))[0].jacket).toBe('j2');
+});
+
+test('sunglasses only when clear', () => {
+  expect(suggest(input({ items: closet(), clear: false }))[0].sunglasses).toBeNull();
+  expect(suggest(input({ items: closet(), clear: true }))[0].sunglasses).toBe('g1');
+});
+
+test('kept slots are never changed', () => {
+  for (const o of suggest(input({ items: closet(), kept: { shirt: 's2' }, count: 10 }))) expect(o.shirt).toBe('s2');
+});
+
+test('season tags and archived items are respected', () => {
+  const items = [item('shirt', { id: 'summer', seasons: ['summer'] }), item('shirt', { id: 'gone', archived: true }), item('shirt', { id: 'ok' }), item('pants'), item('shoes')];
+  for (const o of suggest(input({ items, count: 10 }))) expect(o.shirt).toBe('ok');
+});
+
+test('an alsoSlot item can fill jacket and is never used twice', () => {
+  const items = [item('shirt', { id: 'over', alsoSlotIds: ['jacket'] }), item('pants'), item('shoes')];
+  const outs = suggest(input({ items, band: 'cool', count: 10 }));
+  for (const o of outs) expect(o.shirt === 'over' && o.jacket === 'over').toBe(false);
+  expect(outs.some((o) => o.jacket === 'over')).toBe(true);
+});
+
+test('strong pair affinity ranks first', () => {
+  const affinity = new Map([[pairKey('s2', 'p1'), 10]]);
+  expect(suggest(input({ items: closet(), affinity }))[0].shirt).toBe('s2');
+});
+
+test('recently worn items are pushed down', () => {
+  const logs: OutfitLog[] = [{ date: '2026-12-11', picks: { shirt: 's1', pants: 'p1', shoes: 'f1' }, source: 'manual' }];
+  expect(suggest(input({ items: closet(), logs }))[0].shirt).toBe('s2');
+});
+
+test('band null disables weather rules', () => {
+  const [o] = suggest(input({ items: closet(), band: null }));
+  expect(o.shirt).toBeTruthy();
+});
+
+test('optional slots follow usage in the current band', () => {
+  const items = [...closet(), item('watch', { id: 'w1' })];
+  const logs: OutfitLog[] = [1, 2].map((d) => ({ date: `2026-11-0${d}`, picks: { shirt: 's1', pants: 'p1', shoes: 'f1', watch: 'w1' }, weather: { band: 'cool', high: 55, low: 40, code: 3 }, source: 'manual' }));
+  expect(suggest(input({ items, logs }))[0].watch).toBe('w1');
+  expect(suggest(input({ items }))[0].watch).toBeNull();
+});
+
+test('suggestions are distinct', () => {
+  const outs = suggest(input({ items: closet(), count: 5 }));
+  expect(new Set(outs.map((o) => JSON.stringify(o))).size).toBe(outs.length);
+});
+
+test('relogging the same day nets out the first log', () => {
+  const a: OutfitLog = { date: 'd', picks: { shirt: 's1', pants: 'p1' }, weather: { band: 'cool', high: 1, low: 0, code: 0 }, source: 'manual' };
+  const b: OutfitLog = { ...a, picks: { shirt: 's2', pants: 'p1' } };
+  const d = applyLog(a, b);
+  expect(d.get(pairKey('s1', 'p1'))).toBe(-1);
+  expect(d.get(pairKey('s2', 'p1'))).toBe(1);
+  expect(d.get('b:p1|cool') ?? 0).toBe(0);
+  expect(applyLog(undefined, a).get('b:s1|cool')).toBe(1);
+});
+
+test('reject lowers only pairs touching non-kept slots', () => {
+  const d = applyReject({ shirt: 's1', pants: 'p1', shoes: 'f1' }, { pants: 'p1', shoes: 'f1' });
+  expect(d.get(pairKey('s1', 'p1'))).toBe(-1);
+  expect(d.has(pairKey('p1', 'f1'))).toBe(false);
+});

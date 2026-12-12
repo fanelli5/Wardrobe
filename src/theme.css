@@ -175,7 +175,7 @@ a { color: var(--accent); text-decoration: none; }
 .sheet-head .l { justify-self: start; }
 .sheet-head .r { justify-self: end; font-weight: 600; }
 .sheet-body { flex: 1; overflow-y: auto; padding: 4px 16px calc(24px + var(--safe-bottom)); }
-@media (prefers-color-scheme: light) { .sheet { background: #f2f2f7; } .sheet .list { background: #fff; } .sheet .stage { background: #fff; } .sheet .pill { background: #fff; } .sheet .pill.on { background: var(--accent); } }
+@media (prefers-color-scheme: light) { .sheet { background: #f2f2f7; } .sheet .list { background: #fff; } .sheet .stage { background: #fff; } .sheet .pill { background: #fff; } .sheet .picker { background: #fff; } .sheet .pill.on { background: var(--accent); } }
 
 .stage { height: 300px; border-radius: 12px; background: var(--surface); display: grid; place-items: center; margin: 6px 0 8px; position: relative; overflow: hidden; }
 .stage img { max-height: 260px; max-width: 86%; object-fit: contain; }

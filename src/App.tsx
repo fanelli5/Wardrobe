@@ -3,6 +3,7 @@ import { TabBar, type Tab } from './components/TabBar';
 import { AddItemContext } from './app/AddItemContext';
 import { AddItemSheet } from './screens/AddItemSheet';
 import Closet from './screens/Closet';
+import Today from './screens/Today';
 import { ensureSeeded } from './db/db';
 import { processPending } from './images/bg';
 
@@ -25,7 +26,7 @@ export default function App() {
     <AddItemContext.Provider value={api}>
       <div className="app">
         <main className="screen" key={tab}>
-          {tab === 'closet' ? <Closet /> : <Placeholder title={TITLES[tab]} />}
+          {tab === 'today' ? <Today /> : tab === 'closet' ? <Closet /> : <Placeholder title={TITLES[tab]} />}
         </main>
         <TabBar active={tab} onChange={setTab} />
       </div>

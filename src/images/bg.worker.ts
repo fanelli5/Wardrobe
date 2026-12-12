@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/wasm';
+import { cleanMask } from './mask';
 
 const SIZE = 1024;
 const CACHE = 'wardrobe-model-v1';
@@ -59,8 +60,13 @@ self.onmessage = async (e: MessageEvent<In>) => {
     for (let i = 0; i < n; i++) { const v = raw[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
     const span = hi - lo || 1;
     const mask = new Uint8ClampedArray(n);
-    for (let i = 0; i < n; i++) mask[i] = ((raw[i] - lo) / span) * 255;
-    postMessage({ type: 'done', id: m.id, mask }, { transfer: [mask.buffer] });
+    // Normalize, then stretch so faint background noise drops out and the garment stays solid.
+    for (let i = 0; i < n; i++) {
+      const v = (raw[i] - lo) / span;
+      mask[i] = Math.min(1, Math.max(0, (v - 0.25) / 0.5)) * 255;
+    }
+    const clean = cleanMask(mask, SIZE, SIZE);
+    postMessage({ type: 'done', id: m.id, mask: clean }, { transfer: [clean.buffer] });
   } catch (err) {
     const phase = session ? 'run' : 'load';
     postMessage({ type: 'error', id: m.type === 'run' ? m.id : -1, phase, message: String((err as Error)?.message ?? err) });

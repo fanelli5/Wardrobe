@@ -14,7 +14,7 @@ export async function fetchForecast(lat: number, lon: number, f: typeof fetch = 
     `?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}` +
     '&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_max,weather_code,precipitation_sum' +
     '&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=1';
-  const res = await f(url);
+  const res = await f(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`Weather request failed (${res.status})`);
   const d = (await res.json()).daily;
   if (!d?.time?.length) throw new Error('Weather response had no forecast');
@@ -31,7 +31,7 @@ export async function fetchForecast(lat: number, lon: number, f: typeof fetch = 
 
 export async function geocode(q: string, f: typeof fetch = fetch): Promise<Place[]> {
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`;
-  const res = await f(url);
+  const res = await f(url, { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`Search failed (${res.status})`);
   const j = await res.json();
   return (j.results ?? []).map((r: { latitude: number; longitude: number; name: string; admin1?: string; country?: string }) => ({

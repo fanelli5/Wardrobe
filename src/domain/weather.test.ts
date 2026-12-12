@@ -53,3 +53,12 @@ test('toUnits converts for display', () => {
   expect(toUnits(32, 'C')).toBe(0);
   expect(toUnits(50, 'F')).toBe(50);
 });
+
+test('fetchForecast gives up instead of hanging', async () => {
+  const f = vi.fn(async (_u: string, init?: RequestInit) => {
+    expect(init?.signal).toBeTruthy();
+    return new Response('{}', { status: 500 });
+  });
+  await expect(fetchForecast(1, 2, f as unknown as typeof fetch)).rejects.toThrow();
+  expect(f).toHaveBeenCalled();
+});

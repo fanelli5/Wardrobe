@@ -1,0 +1,30 @@
+import { useSyncExternalStore } from 'react';
+import type { Outfit, OutfitLog } from '../domain/types';
+
+/** Today's outfit-in-progress. Lives outside React so it survives tab switches. */
+export interface Draft {
+  date: string;
+  picks: Outfit;
+  kept: string[];
+  source: OutfitLog['source'];
+  lastSuggestion: Outfit | null;
+  initialised: boolean;
+  queue: Outfit[];
+  queueKey: string;
+}
+
+const blank = (date = ''): Draft => ({ date, picks: {}, kept: [], source: 'manual', lastSuggestion: null, initialised: false, queue: [], queueKey: '' });
+
+let draft: Draft = blank();
+const listeners = new Set<() => void>();
+
+export const getDraft = () => draft;
+export function setDraft(patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) {
+  draft = { ...draft, ...(typeof patch === 'function' ? patch(draft) : patch) };
+  listeners.forEach((l) => l());
+}
+export function resetDraft(date = '') { draft = blank(date); listeners.forEach((l) => l()); }
+
+export function useDraft(): Draft {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, getDraft);
+}

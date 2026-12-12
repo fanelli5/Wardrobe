@@ -1,12 +1,13 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { db, ensureSeeded, localDate } from '../db/db';
 import Today from './Today';
+import { resetDraft } from '../app/draft';
 import type { Item } from '../domain/types';
 
 const blob = new Blob(['x'], { type: 'image/png' });
 const it = (id: string, slotId: string, name: string): Item => ({ id, slotId, name, alsoSlotIds: [], seasons: [], original: blob, thumb: blob, cutout: blob, cutoutStatus: 'done', archived: false, createdAt: 1, updatedAt: 1 });
 
-beforeEach(async () => { await db.delete(); await db.open(); await ensureSeeded(); });
+beforeEach(async () => { resetDraft(); await db.delete(); await db.open(); await ensureSeeded(); });
 
 test('empty closet shows empty rows, Suggest is harmless, Wear is disabled', async () => {
   render(<Today />);
@@ -33,4 +34,32 @@ test('Wear logs today, and a second Wear replaces it after confirming', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Wear this outfit' }));
   await waitFor(() => expect(confirmSpy).toHaveBeenCalled());
   expect(await db.logs.count()).toBe(1);
+});
+
+test('Keep holds a slot across Suggest presses', async () => {
+  await db.items.bulkAdd([it('s1', 'shirt', 'White oxford'), it('s2', 'shirt', 'Denim shirt'), it('s3', 'shirt', 'Flannel'), it('p1', 'pants', 'Raw denim'), it('p2', 'pants', 'Chinos'), it('f1', 'shoes', 'White sneakers')]);
+  render(<Today />);
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
+  const shirtName = () => screen.getByRole('button', { name: 'Keep shirt' }).parentElement!.querySelector('.itemname')!.textContent;
+  const before = shirtName();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep shirt' }));
+  for (let i = 0; i < 6; i++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest' }));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(shirtName()).toBe(before);
+  }
+});
+
+test('Wear uses the date at the moment of the tap', async () => {
+  await db.items.bulkAdd([it('s1', 'shirt', 'White oxford'), it('p1', 'pants', 'Raw denim'), it('f1', 'shoes', 'White sneakers')]);
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 12, 23, 50) });
+  try {
+    render(<Today />);
+    const wear = await screen.findByRole('button', { name: 'Wear this outfit' });
+    await waitFor(() => expect((wear as HTMLButtonElement).disabled).toBe(false));
+    vi.setSystemTime(new Date(2026, 11, 13, 7, 30));
+    fireEvent.click(wear);
+    await waitFor(async () => expect(await db.logs.get('2026-12-13')).toBeTruthy());
+    expect(await db.logs.get('2026-12-12')).toBeUndefined();
+  } finally { vi.useRealTimers(); }
 });

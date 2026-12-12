@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Shuffle, ThumbsDown } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, localDate } from '../db/db';
+import { getDraft, resetDraft, setDraft, useDraft } from '../app/draft';
+import { useToday } from '../hooks/useToday';
 import { commitDeltas } from '../db/affinity';
 import { useItems, useLogs, useSettings, useSlots } from '../hooks/useData';
 import { useForecast, type ForecastState } from '../hooks/useForecast';
@@ -24,29 +26,34 @@ export default function Today() {
   const affinityRows = useLiveQuery(() => db.affinity.toArray(), []);
   const fc = useForecast(settings);
   const add = useAddItem();
-  const today = localDate();
+  const today = useToday();
+  const draft = useDraft();
+  const { picks, source, lastSuggestion } = draft;
+  const kept = useMemo(() => new Set(draft.kept), [draft.kept]);
 
-  const [picks, setPicks] = useState<Outfit>({});
-  const [kept, setKept] = useState<Set<string>>(new Set());
-  const [source, setSource] = useState<OutfitLog['source']>('manual');
-  const [lastSuggestion, setLastSuggestion] = useState<Outfit | null>(null);
   const [stagger, setStagger] = useState(false);
   const [toast, setToast] = useState('');
-  const queue = useRef<Outfit[]>([]);
-  const initialised = useRef(false);
+  const [waitedForWeather, setWaitedForWeather] = useState(false);
 
   const active = useMemo(() => (items ?? []).filter((i) => !i.archived), [items]);
   const units = settings?.units ?? 'F';
   const weather = fc.kind === 'ok' ? fc.f : null;
   const band = weather ? bandFor(weather.apparentHigh) : null;
 
+  // A new day starts a fresh draft.
+  useEffect(() => { if (getDraft().date !== today) resetDraft(today); }, [today]);
+  // Don't hold the first suggestion hostage to a slow forecast.
+  useEffect(() => { const t = setTimeout(() => setWaitedForWeather(true), 1500); return () => clearTimeout(t); }, []);
+
   const runSuggest = useCallback(
-    (keptSlots: Set<string>, base: Outfit, refill: boolean): Outfit | null => {
+    (keptSlots: Set<string>, base: Outfit): Outfit | null => {
       if (!slots || !logs || !affinityRows) return null;
-      if (refill || !queue.current.length) {
-        const keptOutfit: Outfit = {};
-        for (const s of keptSlots) keptOutfit[s] = base[s] ?? null;
-        queue.current = suggest({
+      const keptOutfit: Outfit = {};
+      for (const s of [...keptSlots].sort()) keptOutfit[s] = base[s] ?? null;
+      const key = JSON.stringify([keptOutfit, band, active.map((i) => i.id), today]);
+      let { queue } = getDraft();
+      if (getDraft().queueKey !== key || !queue.length) {
+        queue = suggest({
           slots, items: active, logs, today,
           affinity: new Map(affinityRows.map((a) => [a.key, a.score])),
           band, spread: weather ? weather.high - weather.low : 0,
@@ -55,33 +62,31 @@ export default function Today() {
           kept: keptOutfit, count: 12,
         });
       }
-      return queue.current.shift() ?? null;
+      const [next, ...rest] = queue;
+      setDraft({ queue: rest, queueKey: key });
+      return next ?? null;
     },
     [slots, logs, affinityRows, active, today, band, weather, settings?.location?.lat],
   );
 
-  // First load: today's log if any, else the top suggestion.
+  // First look of the day: today's log if any, else the top suggestion.
   useEffect(() => {
-    if (initialised.current || !slots || !items || !logs || !affinityRows || !settings || fc.kind === 'loading') return;
-    initialised.current = true;
+    const d = getDraft();
+    if (d.initialised || d.date !== today || !slots || !items || !logs || !affinityRows || !settings) return;
+    if (fc.kind === 'loading' && !waitedForWeather) return;
     const mine = logs.find((l) => l.date === today);
-    if (mine) { setPicks(mine.picks); setSource(mine.source); return; }
-    const o = runSuggest(new Set(), {}, true);
-    if (o) { setPicks(o); setSource('suggestion'); }
-  }, [slots, items, logs, affinityRows, settings, fc.kind, today, runSuggest]);
-
-  // Fresh suggestions whenever the closet or forecast changes.
-  useEffect(() => { queue.current = []; }, [active.length, band]);
+    if (mine) { setDraft({ initialised: true, picks: mine.picks, source: mine.source }); return; }
+    const o = runSuggest(new Set(), {});
+    setDraft({ initialised: true, ...(o ? { picks: o, source: 'suggestion' as const, lastSuggestion: o } : {}) });
+  }, [slots, items, logs, affinityRows, settings, fc.kind, waitedForWeather, today, runSuggest, draft.date, draft.initialised]);
 
   const hasPick = Object.values(picks).some((v) => !!v && active.some((i) => i.id === v));
 
   function onSuggest() {
-    const o = runSuggest(kept, picks, false);
-    if (!o) { if (!active.length) setToast('Add a few items first.'); return; }
+    const o = runSuggest(kept, picks);
+    if (!o) { setToast(active.length ? 'Nothing else fits today. Try un-keeping a slot.' : 'Add a few items first.'); return; }
     setStagger(true);
-    setPicks(o);
-    setLastSuggestion(o);
-    setSource('suggestion');
+    setDraft({ initialised: true, picks: o, lastSuggestion: o, source: 'suggestion' });
   }
 
   async function onReject() {
@@ -89,23 +94,24 @@ export default function Today() {
     const keptOutfit: Outfit = {};
     for (const s of kept) keptOutfit[s] = picks[s] ?? null;
     await commitDeltas(applyReject(lastSuggestion, keptOutfit));
-    setLastSuggestion(null);
-    queue.current = [];
+    setDraft({ lastSuggestion: null, queue: [], queueKey: '' });
     onSuggest();
   }
 
   async function onWear() {
     if (!hasPick) return;
-    const prev = await db.logs.get(today);
+    const date = localDate(); // the moment of the tap, not when the screen last drew
+    const prev = await db.logs.get(date);
     if (prev && !confirm('Replace the outfit you logged for today?')) return;
     const clean: Outfit = {};
     for (const s of slots ?? []) clean[s.id] = picks[s.id] && active.some((i) => i.id === picks[s.id]) ? picks[s.id] : null;
     const next: OutfitLog = {
-      date: today, picks: clean, source,
-      weather: weather && band ? { band, high: weather.high, low: weather.low, code: weather.code } : undefined,
+      date, picks: clean, source,
+      weather: weather && band && weather.date === date ? { band, high: weather.high, low: weather.low, code: weather.code } : undefined,
     };
     await saveLog(next);
-    setLastSuggestion(null);
+    if (getDraft().date !== date) setDraft({ date });
+    setDraft({ lastSuggestion: null, initialised: true });
     setToast('Logged for today');
   }
 
@@ -114,9 +120,14 @@ export default function Today() {
 
   function pickFor(slotId: string, id: string | null) {
     setStagger(false);
-    setPicks((p) => ({ ...p, [slotId]: id }));
-    setLastSuggestion(null);
-    if (source === 'suggestion') setSource('edited-suggestion');
+    setDraft((d) => ({
+      initialised: true, picks: { ...d.picks, [slotId]: id }, lastSuggestion: null, queue: [], queueKey: '',
+      source: d.source === 'suggestion' ? 'edited-suggestion' : d.source,
+    }));
+  }
+
+  function toggleKeep(slotId: string) {
+    setDraft((d) => ({ kept: d.kept.includes(slotId) ? d.kept.filter((k) => k !== slotId) : [...d.kept, slotId], queue: [], queueKey: '' }));
   }
 
   return (
@@ -136,11 +147,12 @@ export default function Today() {
             key={s.id}
             slot={s}
             items={active.filter((it) => it.slotId === s.id || it.alsoSlotIds.includes(s.id))}
+            loading={!items}
             pick={picks[s.id] ?? null}
             kept={kept.has(s.id)}
             delay={stagger ? i * 55 : 0}
             onPick={(id) => pickFor(s.id, id)}
-            onKeep={() => setKept((k) => { const n = new Set(k); if (n.has(s.id)) n.delete(s.id); else n.add(s.id); return n; })}
+            onKeep={() => toggleKeep(s.id)}
             onAdd={() => add.open(s.id)}
           />
         ))}
@@ -154,7 +166,7 @@ export default function Today() {
           {flash ? 'Logged for today' : 'Wear this outfit'}
         </button>
       </div>
-      {toast && toast !== 'Logged for today' && <div className="toast" role="status">{toast}</div>}
+      {toast && !flash && <div className="toast" role="status">{toast}</div>}
     </>
   );
 }

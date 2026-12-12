@@ -4,6 +4,7 @@ import { AddItemContext } from './app/AddItemContext';
 import { AddItemSheet } from './screens/AddItemSheet';
 import Closet from './screens/Closet';
 import Today from './screens/Today';
+import History from './screens/History';
 import { ensureSeeded } from './db/db';
 import { processPending } from './images/bg';
 
@@ -26,7 +27,7 @@ export default function App() {
     <AddItemContext.Provider value={api}>
       <div className="app">
         <main className="screen" key={tab}>
-          {tab === 'today' ? <Today /> : tab === 'closet' ? <Closet /> : <Placeholder title={TITLES[tab]} />}
+          {tab === 'today' ? <Today /> : tab === 'closet' ? <Closet /> : tab === 'history' ? <History /> : <Placeholder title={TITLES[tab]} />}
         </main>
         <TabBar active={tab} onChange={setTab} />
       </div>

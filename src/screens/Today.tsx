@@ -9,7 +9,8 @@ import { useAddItem } from '../app/AddItemContext';
 import { SlotRow } from '../components/SlotRow';
 import { BackupBanner } from '../components/BackupBanner';
 import { suggest } from '../domain/suggest';
-import { applyLog, applyReject } from '../domain/learn';
+import { applyReject } from '../domain/learn';
+import { saveLog } from '../db/logs';
 import { bandFor, describe, isClear, toUnits } from '../domain/weather';
 import { seasonFor } from '../domain/season';
 import type { Outfit, OutfitLog } from '../domain/types';
@@ -102,10 +103,7 @@ export default function Today() {
       date: today, picks: clean, source,
       weather: weather && band ? { band, high: weather.high, low: weather.low, code: weather.code } : undefined,
     };
-    await db.transaction('rw', db.logs, db.affinity, async () => {
-      await db.logs.put(next);
-      await commitDeltas(applyLog(prev, next));
-    });
+    await saveLog(next);
     setLastSuggestion(null);
     setToast('Logged for today');
   }

@@ -49,17 +49,17 @@ try:
         pg.get_by_role('tab', name='Today').click(); time.sleep(1)
         pg.screenshot(path=f'{out}/05-today.png')
         # Swipe the shirt row by one item and check the label follows (review finding I3)
-        before = pg.evaluate("document.querySelector('[aria-label=\"Shirt choices\"]').parentElement.querySelector('.itemname').textContent")
+        before = pg.evaluate("[...document.querySelector('[aria-label=\"Shirt choices\"]').querySelectorAll('.it')].findIndex(e => e.classList.contains('sel'))")
         pg.evaluate("(() => { const s = document.querySelector('[aria-label=\"Shirt choices\"]'); s.scrollBy({left: 102}); })()")
         time.sleep(1.0)
-        after = pg.evaluate("document.querySelector('[aria-label=\"Shirt choices\"]').parentElement.querySelector('.itemname').textContent")
+        after = pg.evaluate("[...document.querySelector('[aria-label=\"Shirt choices\"]').querySelectorAll('.it')].findIndex(e => e.classList.contains('sel'))")
         print('swipe label', before, '->', after)
         assert before != after, 'swipe did not change the pick'
         # Keep the shirt, then Suggest twice: the shirt must not change (review finding C1)
         pg.get_by_role('button', name='Keep shirt').click()
         for _ in range(2):
             pg.get_by_role('button', name='Suggest').click(); time.sleep(1.2)
-        kept = pg.evaluate("document.querySelector('[aria-label=\"Shirt choices\"]').parentElement.querySelector('.itemname').textContent")
+        kept = pg.evaluate("[...document.querySelector('[aria-label=\"Shirt choices\"]').querySelectorAll('.it')].findIndex(e => e.classList.contains('sel'))")
         assert kept == after, f'Keep failed: {after} -> {kept}'
         pg.get_by_role('tab', name='Closet').click(); time.sleep(0.4)
         pg.get_by_role('tab', name='Today').click(); time.sleep(0.8)

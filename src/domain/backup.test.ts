@@ -65,3 +65,41 @@ test('merge keeps existing items and adds new ones', async () => {
   await importBackup(zip, 'merge');
   expect((await db.items.toCollection().primaryKeys()).sort()).toEqual(['a', 'bb', 'c']);
 });
+
+test('a truncated backup is rejected promptly', async () => {
+  const zip = await exportBackup();
+  const cut = zip.slice(0, Math.floor(zip.size * 0.6));
+  await expect(Promise.race([
+    importBackup(cut, 'replace'),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('hung')), 2000)),
+  ])).rejects.toBeInstanceOf(BackupError);
+  expect(await db.items.count()).toBe(2);
+});
+
+test('merging an older backup never rolls back newer data', async () => {
+  const zip = await exportBackup();
+  await db.items.update('a', { name: 'Renamed later' });
+  await db.affinity.put({ key: 'p:a|bb', score: 9 });
+  await importBackup(zip, 'merge');
+  expect((await db.items.get('a'))?.name).toBe('Renamed later');
+  expect((await db.affinity.get('p:a|bb'))?.score).toBe(9);
+});
+
+test('merging adds logs that are new and learns from them', async () => {
+  const zip = await exportBackup();
+  await db.logs.clear(); await db.affinity.clear();
+  await db.logs.add({ date: '2026-12-05', picks: { shirt: 'bb' }, source: 'manual' });
+  await importBackup(zip, 'merge');
+  expect((await db.logs.toCollection().primaryKeys()).sort()).toEqual(['2026-12-01', '2026-12-05']);
+});
+
+test('a backup re-zipped with compression still restores', async () => {
+  const { unzipSync, zipSync } = await import('fflate');
+  const z = await exportBackup();
+  const files = unzipSync(new Uint8Array(await z.arrayBuffer()));
+  const recompressed = zipSync(files, { level: 6 });
+  await db.items.clear();
+  const r = await importBackup(new Blob([recompressed]), 'replace');
+  expect(r.items).toBe(2);
+  expect(Array.from(new Uint8Array(await (await db.items.get('a'))!.cutout!.arrayBuffer()))).toEqual([7, 7, 7]);
+});

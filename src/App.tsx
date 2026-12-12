@@ -29,7 +29,7 @@ export default function App() {
         const ok = await navigator.storage.persist().catch(() => false);
         await patchSettings({ persisted: ok });
       }
-    });
+    }).catch(() => { /* database closed or unavailable; screens show their own empty states */ });
   }, []);
 
   return (

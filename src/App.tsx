@@ -5,14 +5,12 @@ import { AddItemSheet } from './screens/AddItemSheet';
 import Closet from './screens/Closet';
 import Today from './screens/Today';
 import History from './screens/History';
+import Settings from './screens/Settings';
+import { isStandalone } from './components/InstallHint';
+import { getSettings, patchSettings } from './db/db';
 import { ensureSeeded } from './db/db';
 import { processPending } from './images/bg';
 
-const TITLES: Record<Tab, string> = { today: 'Today', closet: 'Closet', history: 'History', settings: 'Settings' };
-
-function Placeholder({ title }: { title: string }) {
-  return <header className="nav"><h1 className="lt">{title}</h1></header>;
-}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('today');
@@ -20,14 +18,21 @@ export default function App() {
   const api = useMemo(() => ({ open: (slot?: string) => setAdd({ open: true, slot }) }), []);
 
   useEffect(() => {
-    ensureSeeded().then(() => { if (typeof Worker !== 'undefined') processPending(); });
+    ensureSeeded().then(async () => {
+      if (typeof Worker !== 'undefined') processPending();
+      // Ask iOS to keep our data; only granted reliably for Home Screen apps.
+      if (isStandalone() && navigator.storage?.persist && !(await getSettings()).persisted) {
+        const ok = await navigator.storage.persist().catch(() => false);
+        await patchSettings({ persisted: ok });
+      }
+    });
   }, []);
 
   return (
     <AddItemContext.Provider value={api}>
       <div className="app">
         <main className="screen" key={tab}>
-          {tab === 'today' ? <Today /> : tab === 'closet' ? <Closet /> : tab === 'history' ? <History /> : <Placeholder title={TITLES[tab]} />}
+          {tab === 'today' ? <Today /> : tab === 'closet' ? <Closet /> : tab === 'history' ? <History /> : <Settings />}
         </main>
         <TabBar active={tab} onChange={setTab} />
       </div>

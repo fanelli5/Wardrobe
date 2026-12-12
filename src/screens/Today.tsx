@@ -8,6 +8,7 @@ import { useForecast, type ForecastState } from '../hooks/useForecast';
 import { useAddItem } from '../app/AddItemContext';
 import { SlotRow } from '../components/SlotRow';
 import { BackupBanner } from '../components/BackupBanner';
+import { InstallHint } from '../components/InstallHint';
 import { suggest } from '../domain/suggest';
 import { applyReject } from '../domain/learn';
 import { saveLog } from '../db/logs';
@@ -127,6 +128,7 @@ export default function Today() {
         </div>
         <button className="navbtn" aria-label="Add item" onClick={() => add.open()}><Plus size={26} strokeWidth={2} /></button>
       </header>
+      <InstallHint />
       <BackupBanner hasItems={active.length > 0} />
       <div className="rows" style={{ paddingBottom: 96 }}>
         {(slots ?? []).map((s, i) => (

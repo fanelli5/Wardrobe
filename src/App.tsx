@@ -1,16 +1,35 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { TabBar, type Tab } from './components/TabBar';
+import { AddItemContext } from './app/AddItemContext';
+import { AddItemSheet } from './screens/AddItemSheet';
+import Closet from './screens/Closet';
+import { ensureSeeded } from './db/db';
+import { processPending } from './images/bg';
 
 const TITLES: Record<Tab, string> = { today: 'Today', closet: 'Closet', history: 'History', settings: 'Settings' };
 
+function Placeholder({ title }: { title: string }) {
+  return <header className="nav"><h1 className="lt">{title}</h1></header>;
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('today');
+  const [add, setAdd] = useState<{ open: boolean; slot?: string }>({ open: false });
+  const api = useMemo(() => ({ open: (slot?: string) => setAdd({ open: true, slot }) }), []);
+
+  useEffect(() => {
+    ensureSeeded().then(() => { if (typeof Worker !== 'undefined') processPending(); });
+  }, []);
+
   return (
-    <div className="app">
-      <main className="screen" key={tab}>
-        <header className="nav"><h1 className="lt">{TITLES[tab]}</h1></header>
-      </main>
-      <TabBar active={tab} onChange={setTab} />
-    </div>
+    <AddItemContext.Provider value={api}>
+      <div className="app">
+        <main className="screen" key={tab}>
+          {tab === 'closet' ? <Closet /> : <Placeholder title={TITLES[tab]} />}
+        </main>
+        <TabBar active={tab} onChange={setTab} />
+      </div>
+      <AddItemSheet open={add.open} initialSlot={add.slot} onClose={() => setAdd({ open: false })} />
+    </AddItemContext.Provider>
   );
 }

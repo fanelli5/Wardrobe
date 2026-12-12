@@ -110,6 +110,19 @@ export async function removeBackground(original: Blob): Promise<Blob> {
   return toBlob(crop, 'image/png');
 }
 
+const jobs = new Map<string, Promise<Blob>>();
+
+/** One cutout per item id at a time; later callers share the same promise. */
+export function cutoutJob(id: string, original: Blob): Promise<Blob> {
+  let j = jobs.get(id);
+  if (!j) {
+    j = removeBackground(original);
+    jobs.set(id, j);
+    j.catch(() => {}).finally(() => setTimeout(() => jobs.delete(id), 60_000));
+  }
+  return j;
+}
+
 let running: Promise<void> | null = null;
 
 /** Cut out every item still waiting for a cutout, one at a time. Safe to call repeatedly. */
@@ -121,10 +134,11 @@ export function processPending(): Promise<void> {
         const next = await db.items.where('cutoutStatus').equals('pending').first();
         if (!next) break;
         try {
-          const cutout = await removeBackground(next.original);
+          const cutout = await cutoutJob(next.id, next.original);
           const thumb = await makeThumb(cutout);
           await db.items.update(next.id, { cutout, thumb, cutoutStatus: 'done', updatedAt: Date.now() });
         } catch (e) {
+          jobs.delete(next.id);
           if (e instanceof ModelUnavailableError) break; // stay pending; retry when the model is reachable
           await db.items.update(next.id, { cutoutStatus: 'failed', updatedAt: Date.now() });
         }

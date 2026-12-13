@@ -66,6 +66,11 @@ export function isClear(code: number): boolean {
   return code === 0 || code === 1;
 }
 
+/** Drizzle, rain, freezing rain, snow, showers or thunderstorms. */
+export function isWet(code: number): boolean {
+  return (code >= 51 && code <= 67) || (code >= 71 && code <= 77) || (code >= 80 && code <= 86) || code >= 95;
+}
+
 export function toUnits(f: number, units: 'F' | 'C'): number {
   return units === 'F' ? Math.round(f) : Math.round(((f - 32) * 5) / 9);
 }

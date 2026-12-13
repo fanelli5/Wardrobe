@@ -60,3 +60,9 @@ test('fetchForecast gives up instead of hanging', async () => {
   await expect(fetchForecast(1, 2, f as unknown as typeof fetch)).rejects.toThrow('Weather request failed');
   expect(seen).toBeInstanceOf(AbortSignal);
 });
+
+test('isWet covers drizzle, rain, snow and storms, not clouds or fog', async () => {
+  const { isWet } = await import('./weather');
+  for (const c of [51, 61, 63, 65, 66, 71, 75, 80, 82, 85, 95]) expect(isWet(c)).toBe(true);
+  for (const c of [0, 1, 2, 3, 45, 48]) expect(isWet(c)).toBe(false);
+});

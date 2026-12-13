@@ -79,3 +79,45 @@ test('the same non-black color on shirt and pants scores lower, without a hint',
 test('a color shared by two items counts once', () => {
   expect(colorReport([p('shirt', 'Red'), p('hat', 'Red'), p('pants', 'Navy')]).issues).toEqual([]);
 });
+
+test('light and dark modifiers change lightness', () => {
+  const l = (t: string) => parseColor(t).tones[0].light;
+  expect(l('Dark gray')).toBeLessThan(l('Gray'));
+  expect(l('Pale green')).toBeGreaterThan(l('Green'));
+  expect(l('Light wash')).toBeGreaterThan(l('Dark wash'));
+});
+
+test('a clear light and dark split between shirt and pants beats two mid-tones', () => {
+  const split = colorReport([p('shirt', 'White'), p('pants', 'Olive')]).score;
+  const muddy = colorReport([p('shirt', 'Gray'), p('pants', 'Olive')]).score;
+  expect(split).toBeGreaterThan(muddy);
+  expect(muddy).toBeLessThan(0);
+});
+
+test('a brown watch strap should match the shoes', () => {
+  const match = colorReport([p('watch', 'Brown'), p('shoes', 'Brown')]).score;
+  const clash = colorReport([p('watch', 'Brown'), p('shoes', 'Black')]).score;
+  expect(match).toBeGreaterThan(clash);
+  expect(clash).toBeLessThan(0);
+});
+
+test('a black watch counts as leather only when the text says so', () => {
+  const base = colorReport([p('shoes', 'Brown')]).score;
+  expect(colorReport([p('watch', 'Black'), p('shoes', 'Brown')]).score).toBe(base);
+  expect(colorReport([p('watch', 'Black leather'), p('shoes', 'Brown')]).score).toBeLessThan(base);
+  expect(colorReport([p('watch', 'Silver'), p('shoes', 'Brown')]).score).toBe(base);
+});
+
+test('hot weather favors lighter colors and cold weather favors darker ones', () => {
+  const light = [p('shirt', 'White'), p('pants', 'Khaki')];
+  const dark = [p('shirt', 'Charcoal'), p('pants', 'Navy')];
+  expect(colorReport(light, { band: 'hot' }).score).toBeGreaterThan(colorReport(light).score);
+  expect(colorReport(dark, { band: 'hot' }).score).toBeLessThanOrEqual(colorReport(dark).score);
+  expect(colorReport(dark, { band: 'cold' }).score).toBeGreaterThan(colorReport(dark).score);
+  expect(colorReport(light, { band: 'cold' }).score).toBeLessThanOrEqual(colorReport(light).score);
+});
+
+test('the season stands in for weather when there is no forecast', () => {
+  const light = [p('shirt', 'White'), p('pants', 'Khaki')];
+  expect(colorReport(light, { season: 'summer' }).score).toBeGreaterThan(colorReport(light).score);
+});

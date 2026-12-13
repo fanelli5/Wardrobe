@@ -100,10 +100,10 @@ test('band null disables weather rules', () => {
 });
 
 test('optional slots follow usage in the current band', () => {
-  const items = [...closet(), item('watch', { id: 'w1' })];
-  const logs: OutfitLog[] = [1, 2].map((d) => ({ date: `2026-11-0${d}`, picks: { shirt: 's1', pants: 'p1', shoes: 'f1', watch: 'w1' }, weather: { band: 'cool', high: 55, low: 40, code: 3 }, source: 'manual' }));
-  expect(suggest(input({ items, logs }))[0].watch).toBe('w1');
-  expect(suggest(input({ items }))[0].watch).toBeNull();
+  const items = [...closet(), item('hat', { id: 'h1' })];
+  const logs: OutfitLog[] = [1, 2].map((d) => ({ date: `2026-11-0${d}`, picks: { shirt: 's1', pants: 'p1', shoes: 'f1', hat: 'h1' }, weather: { band: 'cool', high: 55, low: 40, code: 3 }, source: 'manual' }));
+  expect(suggest(input({ items, logs }))[0].hat).toBe('h1');
+  expect(suggest(input({ items }))[0].hat).toBeNull();
 });
 
 test('suggestions are distinct', () => {
@@ -146,4 +146,42 @@ test('keeping a sweater leaves the other mid-layers empty', () => {
     expect(o.sweatshirt).toBeNull();
     expect(o.overshirt).toBeNull();
   }
+});
+
+const basics = () => [item('shirt', { id: 's1' }), item('pants', { id: 'p1' }), item('shoes', { id: 'f1' })];
+
+test('a watch is in every outfit when there is one', () => {
+  const items = [...basics(), item('watch', { id: 'w1' })];
+  for (const band of ['hot', 'cool', 'freezing'] as const)
+    for (const o of suggest(input({ items, band, count: 10 }))) expect(o.watch).toBe('w1');
+  expect(suggest(input({ items, band: null }))[0].watch).toBe('w1');
+});
+
+test('a hat is suggested in rain or snow and not on a dry day', () => {
+  const items = [...basics(), item('hat', { id: 'h1' })];
+  expect(suggest(input({ items, wet: true }))[0].hat).toBe('h1');
+  expect(suggest(input({ items, wet: false }))[0].hat).toBeNull();
+});
+
+test('a belt comes with pants that have belt loops', () => {
+  const belt = item('belt', { id: 'b1' });
+  for (const name of ['Dark jeans', 'Khaki chinos', 'Gray dress pants', 'Navy trousers']) {
+    const items = [item('shirt', { id: 's1' }), item('pants', { id: 'p1', name }), item('shoes', { id: 'f1' }), belt];
+    expect(suggest(input({ items }))[0].belt).toBe('b1');
+  }
+});
+
+test('no belt with sweatpants, joggers or pants noted as having no loops', () => {
+  const belt = item('belt', { id: 'b1' });
+  for (const extra of [{ name: 'Gray sweatpants' }, { name: 'Black joggers' }, { name: 'Travel pants', notes: 'No belt loops' }]) {
+    const items = [item('shirt', { id: 's1' }), item('pants', { id: 'p1', ...extra }), item('shoes', { id: 'f1' }), belt];
+    for (const o of suggest(input({ items, count: 5 }))) expect(o.belt).toBeNull();
+  }
+});
+
+test('the belt follows whichever pants each outfit gets, including kept pants', () => {
+  const items = [item('shirt', { id: 's1' }), item('pants', { id: 'jn', name: 'Jeans' }), item('pants', { id: 'jg', name: 'Joggers' }), item('shoes', { id: 'f1' }), item('belt', { id: 'b1' })];
+  for (const o of suggest(input({ items, count: 10 }))) expect(o.belt).toBe(o.pants === 'jn' ? 'b1' : null);
+  for (const o of suggest(input({ items, kept: { pants: 'jn' }, count: 5 }))) expect(o.belt).toBe('b1');
+  for (const o of suggest(input({ items, kept: { pants: 'jg' }, count: 5 }))) expect(o.belt).toBeNull();
 });

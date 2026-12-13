@@ -15,7 +15,7 @@ import { suggest } from '../domain/suggest';
 import { colorReport } from '../domain/color';
 import { applyReject } from '../domain/learn';
 import { saveLog } from '../db/logs';
-import { bandFor, describe, isClear, toUnits } from '../domain/weather';
+import { bandFor, describe, isClear, isWet, toUnits } from '../domain/weather';
 import { seasonFor } from '../domain/season';
 import type { Outfit, OutfitLog } from '../domain/types';
 
@@ -66,6 +66,7 @@ export default function Today() {
           band, spread: weather ? weather.high - weather.low : 0,
           season: seasonFor(new Date(), settings?.location?.lat ?? 40),
           clear: weather ? isClear(weather.code) : false,
+          wet: weather ? isWet(weather.code) : false,
           kept: keptOutfit, count: 12,
         });
       }

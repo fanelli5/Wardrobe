@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Outfit, OutfitLog } from '../domain/types';
+import type { Occasion, Outfit, OutfitLog } from '../domain/types';
 
 /** Today's outfit-in-progress. Lives outside React so it survives tab switches. */
 export interface Draft {
@@ -15,9 +15,11 @@ export interface Draft {
   basis: string;
   queue: Outfit[];
   queueKey: string;
+  /** Where today's outfit is for. Resets to Everyday each day. */
+  occasion: Occasion;
 }
 
-const blank = (date = ''): Draft => ({ date, picks: {}, kept: [], source: 'manual', lastSuggestion: null, initialised: false, touched: false, basis: '', queue: [], queueKey: '' });
+const blank = (date = ''): Draft => ({ date, picks: {}, kept: [], source: 'manual', lastSuggestion: null, initialised: false, touched: false, basis: '', queue: [], queueKey: '', occasion: 'everyday' });
 
 let draft: Draft = blank();
 const listeners = new Set<() => void>();

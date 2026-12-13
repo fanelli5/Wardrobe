@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Lightbulb, Palette, Plus, Shuffle, ThumbsDown } from 'lucide-react';
+import { ChevronDown, Lightbulb, Palette, Plus, Shuffle, ThumbsDown } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, localDate } from '../db/db';
 import { getDraft, resetDraft, setDraft, useDraft } from '../app/draft';
@@ -13,12 +13,13 @@ import { BackupBanner } from '../components/BackupBanner';
 import { InstallHint } from '../components/InstallHint';
 import { explain, suggest, type SuggestInput } from '../domain/suggest';
 import { hardConflicts } from '../domain/rules';
+import { OCCASIONS, occasionDef, occasionFit } from '../domain/occasion';
 import { colorReport } from '../domain/color';
 import { applyReject } from '../domain/learn';
 import { saveLog } from '../db/logs';
 import { bandFor, describe, isClear, isSnow, isWet, toUnits } from '../domain/weather';
 import { seasonFor } from '../domain/season';
-import type { Outfit, OutfitLog } from '../domain/types';
+import type { Occasion, Outfit, OutfitLog } from '../domain/types';
 
 export default function Today() {
   const slots = useSlots();
@@ -30,7 +31,7 @@ export default function Today() {
   const add = useAddItem();
   const today = useToday();
   const draft = useDraft();
-  const { picks, source, lastSuggestion } = draft;
+  const { picks, source, lastSuggestion, occasion } = draft;
   const kept = useMemo(() => new Set(draft.kept), [draft.kept]);
 
   const [stagger, setStagger] = useState(false);
@@ -48,16 +49,18 @@ export default function Today() {
       band: wx ? bandFor(wx.apparentHigh) : null, spread: wx ? wx.high - wx.low : 0,
       season: seasonFor(new Date(), settings?.location?.lat ?? 40),
       clear: wx ? isClear(wx.code) : false, wet: wx ? isWet(wx.code) : false, snow: wx ? isSnow(wx.code) : false,
-      kept: {}, count: 1,
+      kept: {}, count: 1, occasion,
     };
     return explain(inp, picks);
-  }, [lastSuggestion, picks, slots, logs, affinityRows, active, today, wx, settings?.location?.lat]);
+  }, [lastSuggestion, picks, slots, logs, affinityRows, active, today, wx, settings?.location?.lat, occasion]);
   // Advice for whatever is on screen: personal rules first, then color clashes.
   const colorTip = useMemo(() => {
     const byId = new Map(active.map((i) => [i.id, i]));
     const pieces = Object.entries(picks).filter(([, id]) => id && byId.has(id)).map(([slotId, id]) => ({ slotId, item: byId.get(id!)! }));
-    return hardConflicts(pieces)[0] ?? colorReport(pieces.map((p) => ({ slotId: p.slotId, color: p.item.color }))).issues[0] ?? '';
-  }, [picks, active]);
+    const misfit = occasion !== 'everyday' ? pieces.find((p) => !occasionFit(p.item, occasion, new Map()).allowed)?.item : undefined;
+    const misfitTip = misfit ? `${misfit.name ?? 'This piece'} ${/s$/i.test(misfit.name ?? '') ? 'don’t' : 'doesn’t'} fit ${occasionDef(occasion).label}` : '';
+    return hardConflicts(pieces)[0] ?? (misfitTip || colorReport(pieces.map((p) => ({ slotId: p.slotId, color: p.item.color }))).issues[0]) ?? '';
+  }, [picks, active, occasion]);
   const weather = fc.kind === 'ok' ? fc.f : null;
   const band = weather ? bandFor(weather.apparentHigh) : null;
 
@@ -71,7 +74,8 @@ export default function Today() {
       if (!slots || !logs || !affinityRows) return null;
       const keptOutfit: Outfit = {};
       for (const s of [...keptSlots].sort()) keptOutfit[s] = base[s] ?? null;
-      const key = JSON.stringify([keptOutfit, band, active.map((i) => i.id), today]);
+      const occ = getDraft().occasion;
+      const key = JSON.stringify([keptOutfit, band, active.map((i) => i.id), today, occ]);
       let { queue } = getDraft();
       if (getDraft().queueKey !== key || !queue.length) {
         queue = suggest({
@@ -82,7 +86,7 @@ export default function Today() {
           clear: weather ? isClear(weather.code) : false,
           wet: weather ? isWet(weather.code) : false,
           snow: weather ? isSnow(weather.code) : false,
-          kept: keptOutfit, count: 12,
+          kept: keptOutfit, count: 12, occasion: occ,
         });
       }
       const [next, ...rest] = queue;
@@ -102,7 +106,7 @@ export default function Today() {
     // Fill once per day. Until the person touches it, refresh when the closet changes
     // (for example while they add their first items).
     if (d.initialised && (d.touched || mine || d.basis === basis)) return;
-    if (mine) { setDraft({ initialised: true, basis, picks: mine.picks, source: mine.source }); return; }
+    if (mine) { setDraft({ initialised: true, basis, picks: mine.picks, source: mine.source, occasion: mine.occasion ?? 'everyday' }); return; }
     const o = runSuggest(new Set(), {});
     setDraft({ initialised: true, basis, ...(o ? { picks: o, source: 'suggestion' as const, lastSuggestion: o } : {}) });
   }, [slots, items, logs, affinityRows, settings, fc.kind, waitedForWeather, today, runSuggest, draft.date, draft.initialised, active]);
@@ -135,6 +139,7 @@ export default function Today() {
     const next: OutfitLog = {
       date, picks: clean, source,
       weather: weather && band && weather.date === date ? { band, high: weather.high, low: weather.low, code: weather.code } : undefined,
+      ...(occasion !== 'everyday' ? { occasion } : {}),
     };
     await saveLog(next);
     if (getDraft().date !== date) setDraft({ date });
@@ -153,6 +158,14 @@ export default function Today() {
     }));
   }
 
+  function chooseOccasion(next: Occasion) {
+    setDraft({ occasion: next, queue: [], queueKey: '' });
+    // An outfit the person hasn't changed by hand is re-suggested for the new occasion.
+    if (getDraft().touched) return;
+    const o = runSuggest(kept, picks);
+    if (o) { setStagger(true); setDraft({ initialised: true, picks: o, lastSuggestion: o, source: 'suggestion' }); }
+  }
+
   function toggleKeep(slotId: string) {
     setDraft((d) => ({ touched: true, kept: d.kept.includes(slotId) ? d.kept.filter((k) => k !== slotId) : [...d.kept, slotId], queue: [], queueKey: '' }));
   }
@@ -163,6 +176,12 @@ export default function Today() {
         <div>
           <h1 className="lt">Today</h1>
           <WeatherLine fc={fc} units={units} />
+          <label className={'occ' + (occasion !== 'everyday' ? ' set' : '')}>
+            <select aria-label="Occasion" value={occasion} onChange={(e) => chooseOccasion(e.target.value as Occasion)}>
+              {OCCASIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </label>
         </div>
         <button className="navbtn" aria-label="Add item" onClick={() => add.open()}><Plus size={26} strokeWidth={2} /></button>
       </header>

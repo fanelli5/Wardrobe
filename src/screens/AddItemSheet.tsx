@@ -8,7 +8,7 @@ import { db, getSettings, newId, patchSettings } from '../db/db';
 import { makeThumb, prepareOriginal } from '../images/process';
 import { cutoutJob, processPending, ModelUnavailableError } from '../images/bg';
 
-const blank = (slotId = ''): Fields => ({ slotId, alsoSlotIds: [], name: '', color: '', seasons: [], notes: '' });
+const blank = (slotId = ''): Fields => ({ slotId, alsoSlotIds: [], name: '', color: '', seasons: [], notes: '', occasions: [] });
 
 type Cut = { state: 'idle' } | { state: 'working' } | { state: 'done'; blob: Blob } | { state: 'offline' } | { state: 'failed' };
 
@@ -58,7 +58,7 @@ export function AddItemSheet({ open, initialSlot, onClose }: { open: boolean; in
       await db.items.add({
         id, slotId: f.slotId, alsoSlotIds: f.alsoSlotIds.filter((s) => s !== f.slotId),
         name: f.name.trim() || undefined, color: f.color.trim() || undefined,
-        seasons: f.seasons, notes: f.notes.trim() || undefined,
+        seasons: f.seasons, notes: f.notes.trim() || undefined, occasions: f.occasions.length ? f.occasions : undefined,
         original, cutout: done ? cut.blob : undefined,
         thumb: await makeThumb(done ? cut.blob : original),
         cutoutStatus: done ? 'done' : cut.state === 'failed' ? 'failed' : 'pending',

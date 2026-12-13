@@ -1,4 +1,6 @@
 export type Warmth = 'light' | 'medium' | 'heavy';
+
+export type Occasion = 'everyday' | 'casual' | 'class' | 'date' | 'bars' | 'club' | 'formal' | 'gym' | 'outdoors' | 'workwear' | 'job' | 'beach';
 export type Season = 'spring' | 'summer' | 'fall' | 'winter';
 export type Band = 'hot' | 'warm' | 'cool' | 'cold' | 'freezing';
 export const SEASONS: Season[] = ['spring', 'summer', 'fall', 'winter'];
@@ -24,6 +26,8 @@ export interface Item {
   warmth?: Warmth;
   seasons: Season[];
   notes?: string;
+  /** "Good for" tags. When set, the item is only suggested for these occasions (and Everyday). */
+  occasions?: Occasion[];
   original: Blob;
   cutout?: Blob;
   thumb: Blob;
@@ -45,6 +49,8 @@ export interface OutfitLog {
   picks: Outfit;
   weather?: WeatherSnapshot;
   source: 'manual' | 'suggestion' | 'edited-suggestion';
+  /** Left out for Everyday. */
+  occasion?: Occasion;
 }
 
 export interface Affinity { key: string; score: number }

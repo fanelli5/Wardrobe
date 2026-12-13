@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Season, Slot } from '../domain/types';
+import type { Occasion, Season, Slot } from '../domain/types';
+import { OCCASIONS } from '../domain/occasion';
 import { SEASONS } from '../domain/types';
 
 export interface Fields {
@@ -9,6 +10,7 @@ export interface Fields {
   color: string;
   seasons: Season[];
   notes: string;
+  occasions: Occasion[];
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -56,6 +58,14 @@ export function DetailFields({ slots, f, set, startOpen = false }: { slots: Slot
           );
         })}
       </div>
+      <div className="lbl">Good for</div>
+      <div className="chips">
+        {OCCASIONS.filter((o) => o.id !== 'everyday').map((o) => (
+          <button key={o.id} aria-pressed={f.occasions.includes(o.id)} className={'pill accent' + (f.occasions.includes(o.id) ? ' on' : '')}
+            onClick={() => set({ occasions: toggle(f.occasions, o.id) as Occasion[] })}>{o.label}</button>
+        ))}
+      </div>
+      <p className="foot">Leave these off and the app decides from the name. Pick any, and the item is only suggested for those occasions.</p>
       <div className="lbl">Also works as</div>
       <div className="chips">
         {slots.filter((s) => s.id !== f.slotId).map((s) => (

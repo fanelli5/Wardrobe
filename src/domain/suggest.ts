@@ -1,8 +1,9 @@
-import type { Band, Item, Outfit, OutfitLog, Season, Slot } from './types';
+import type { Band, Item, Occasion, Outfit, OutfitLog, Season, Slot } from './types';
 import { bandKey, pairKey } from './learn';
 import { MID_LAYER_IDS } from '../db/seed';
 import { colorReport } from './color';
 import { LAYER_TRIO, quarterZipFleece } from './rules';
+import { occasionDef, occasionFit, occasionKey } from './occasion';
 
 export interface SuggestInput {
   slots: Slot[];
@@ -18,6 +19,8 @@ export interface SuggestInput {
   wet?: boolean;
   /** The wet weather is snow (for wording only). */
   snow?: boolean;
+  /** Where the outfit is for. Everyday (or unset) leaves suggestions as they were. */
+  occasion?: Occasion;
   kept: Outfit; // only the slots the person chose to keep
   count: number;
   rng?: () => number;
@@ -34,6 +37,7 @@ function daysBetween(a: string, b: string): number {
 
 function eligible(item: Item, slotId: string, inp: SuggestInput): boolean {
   if (item.archived) return false;
+  if (inp.occasion && !occasionFit(item, inp.occasion, inp.affinity).allowed) return false;
   if (item.slotId !== slotId && !item.alsoSlotIds.includes(slotId)) return false;
   if (item.seasons.length && !item.seasons.includes(inp.season)) return false;
   return true;
@@ -98,7 +102,9 @@ export function suggest(inp: SuggestInput): Outfit[] {
   const score = (o: Outfit): number => {
     const ids = [...new Set(Object.values(o).filter((v): v is string => !!v))];
     // Color principles: a soft term next to personal taste, which can outweigh it over time.
-    let s = colorReport(Object.entries(o).filter(([, id]) => !!id).map(([slotId, id]) => ({ slotId, color: byId.get(id!)?.color })), { band: inp.band, season: inp.season }).score;
+    const occ = inp.occasion ?? 'everyday';
+    let s = occasionDef(occ).colorWeight * colorReport(Object.entries(o).filter(([, id]) => !!id).map(([slotId, id]) => ({ slotId, color: byId.get(id!)?.color })), { band: inp.band, season: inp.season }).score;
+    if (occ !== 'everyday') for (const id of ids) { const it = byId.get(id); if (it) s += occasionFit(it, occ, inp.affinity).score; }
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) s += inp.affinity.get(pairKey(ids[i], ids[j])) ?? 0;
     if (inp.band) for (const id of ids) s += 0.5 * (inp.affinity.get(bandKey(id, inp.band)) ?? 0);
     for (const id of ids) {
@@ -156,6 +162,13 @@ export function explain(inp: SuggestInput, o: Outfit): string {
   let worn = false;
   for (let i = 0; i < ids.length && !worn; i++) for (let j = i + 1; j < ids.length; j++) if ((inp.affinity.get(pairKey(ids[i], ids[j])) ?? 0) > 0) { worn = true; break; }
   if (worn) reasons.push('worn together before');
+  const occ = inp.occasion ?? 'everyday';
+  if (occ !== 'everyday') {
+    const def = occasionDef(occ);
+    const fits = ids.map((id) => byId.get(id)!).map((it) => ({ it, f: occasionFit(it, occ, inp.affinity) }));
+    if (fits.some((x) => (inp.affinity.get(occasionKey(x.it.id, occ)) ?? 0) > 0)) reasons.unshift(`worn for ${def.plural} before`);
+    else if (fits.some((x) => x.f.liked) && fits.every((x) => x.f.score >= 0)) reasons.unshift(`fits ${def.phrase}`);
+  }
   if (o.hat && inp.wet) reasons.push(inp.snow ? 'hat for the snow' : 'hat for the rain');
   if (o.sunglasses && inp.clear) reasons.push('sunglasses for the sun');
   if (o.coat && inp.band && COLD.includes(inp.band)) reasons.push('coat for the cold');

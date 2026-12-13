@@ -110,3 +110,23 @@ test('a hand-built quarter zip with fleece gets a hint', async () => {
   render(<Today />);
   expect((await screen.findByRole('status', { name: 'Outfit tip' })).textContent).toContain('Quarter zips don’t go with fleece');
 });
+
+test('choosing an occasion re-suggests and Wear logs it', async () => {
+  await db.items.bulkAdd([it('tee', 'shirt', 'White tee'), it('ds', 'shirt', 'Blue dress shirt'), it('sw', 'pants', 'Gray sweatpants'), it('sl', 'pants', 'Charcoal dress pants'),
+    it('rn', 'shoes', 'Running shoes'), it('lf', 'shoes', 'Brown loafers')]);
+  render(<Today />);
+  const picker = await screen.findByRole('combobox', { name: 'Occasion' });
+  expect((picker as HTMLSelectElement).value).toBe('everyday');
+  fireEvent.change(picker, { target: { value: 'formal' } });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Keep pants' }).parentElement!.querySelector('.itemname')!.textContent).toBe('Charcoal dress pants'));
+  fireEvent.click(screen.getByRole('button', { name: 'Wear this outfit' }));
+  await waitFor(async () => expect((await db.logs.get(localDate()))?.occasion).toBe('formal'));
+});
+
+test('a hand-built piece that does not fit the occasion gets a hint', async () => {
+  await db.items.bulkAdd([it('sw', 'pants', 'Gray sweatpants'), it('ds', 'shirt', 'Blue dress shirt')]);
+  const { setDraft } = await import('../app/draft');
+  setDraft({ date: localDate(), initialised: true, touched: true, picks: { shirt: 'ds', pants: 'sw' }, source: 'manual', occasion: 'formal' });
+  render(<Today />);
+  expect((await screen.findByRole('status', { name: 'Outfit tip' })).textContent).toContain('Gray sweatpants don’t fit Formal');
+});

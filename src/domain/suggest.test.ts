@@ -226,3 +226,52 @@ test('the explanation falls back to something true when no rule stands out', () 
   const why = explain(input({ items, band: null }), { shirt: 's1', pants: 'p1', shoes: 'f1' });
   expect(why).toBe('Nothing clashes, and none of it was worn in the last few days.');
 });
+
+import { occasionKey } from './occasion';
+
+const occCloset = () => [
+  item('shirt', { id: 'tee', name: 'White tee', color: 'White' }), item('shirt', { id: 'dshirt', name: 'Blue dress shirt', color: 'Light blue' }),
+  item('shirt', { id: 'gymtee', name: 'Gray performance tee', color: 'Gray' }),
+  item('pants', { id: 'sweats', name: 'Gray sweatpants', color: 'Gray' }), item('pants', { id: 'slacks', name: 'Charcoal dress pants', color: 'Charcoal' }),
+  item('pants', { id: 'jeans', name: 'Dark jeans', color: 'Dark wash' }),
+  item('shoes', { id: 'runners', name: 'Running shoes', color: 'White' }), item('shoes', { id: 'loafers', name: 'Brown loafers', color: 'Brown' }),
+];
+
+test('Formal never uses sweatpants or running shoes and prefers dressy pieces', () => {
+  const outs = suggest(input({ items: occCloset(), occasion: 'formal', count: 10 }));
+  expect(outs.length).toBeGreaterThan(0);
+  for (const o of outs) { expect(o.pants).not.toBe('sweats'); expect(o.shoes).not.toBe('runners'); }
+  expect(outs[0]).toMatchObject({ shirt: 'dshirt', pants: 'slacks', shoes: 'loafers' });
+});
+
+test('the Gym never uses dress pants, jeans or loafers', () => {
+  for (const o of suggest(input({ items: occCloset(), occasion: 'gym', count: 10 })))
+    expect([o.pants, o.shoes]).toEqual(['sweats', 'runners']);
+});
+
+test('Everyday ignores occasions entirely', () => {
+  const a = suggest(input({ items: occCloset(), count: 10 }));
+  const b = suggest(input({ items: occCloset(), occasion: 'everyday', count: 10 }));
+  expect(b).toEqual(a);
+});
+
+test('items worn for an occasion before rise for it', () => {
+  const items = [item('shirt', { id: 'a', name: 'Shirt A' }), item('shirt', { id: 'b', name: 'Shirt B' }), item('pants', { id: 'p1' }), item('shoes', { id: 'f1' })];
+  const affinity = new Map([[occasionKey('b', 'date'), 4]]);
+  expect(suggest(input({ items, affinity, occasion: 'date' }))[0].shirt).toBe('b');
+});
+
+test('the reason mentions the occasion when the outfit fits it', () => {
+  const why = explain(input({ items: occCloset(), occasion: 'gym' }), { shirt: 'gymtee', pants: 'sweats', shoes: 'runners' });
+  expect(why).toMatch(/gym/i);
+});
+
+test('logging with an occasion teaches it, and relogging the day moves it', () => {
+  const log = (occasion?: string): OutfitLog => ({ date: '2026-12-12', picks: { shirt: 's1' }, source: 'manual', ...(occasion ? { occasion } : {}) } as OutfitLog);
+  const first = applyLog(undefined, log('date'));
+  expect(first.get(occasionKey('s1', 'date'))).toBe(1);
+  const moved = applyLog(log('date'), log('bars'));
+  expect(moved.get(occasionKey('s1', 'date'))).toBe(-1);
+  expect(moved.get(occasionKey('s1', 'bars'))).toBe(1);
+  expect(applyLog(undefined, log()).get(occasionKey('s1', 'everyday'))).toBeUndefined();
+});

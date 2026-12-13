@@ -1,4 +1,5 @@
 import type { Outfit, OutfitLog } from './types';
+import { occasionKey } from './occasion';
 
 export const pairKey = (a: string, b: string) => (a < b ? `p:${a}|${b}` : `p:${b}|${a}`);
 export const bandKey = (itemId: string, band: string) => `b:${itemId}|${band}`;
@@ -17,6 +18,7 @@ function logDeltas(log: OutfitLog, sign: number, into: Map<string, number>) {
   const ids = picked(log.picks);
   for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) add(into, pairKey(ids[i], ids[j]), sign);
   if (log.weather) for (const id of ids) add(into, bandKey(id, log.weather.band), sign);
+  if (log.occasion && log.occasion !== 'everyday') for (const id of ids) add(into, occasionKey(id, log.occasion), sign);
 }
 
 /** Affinity changes for logging `next`, replacing `prev` (same day) if there was one. */

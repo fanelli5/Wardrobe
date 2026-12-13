@@ -14,8 +14,7 @@ export const DEFAULT_SLOTS: Slot[] = [
   s('watch', 'Watch', 8),
   s('belt', 'Belt', 9),
   s('pants', 'Pants', 10, true),
-  s('socks', 'Socks', 11),
-  s('shoes', 'Shoes', 12, true),
+  s('shoes', 'Shoes', 11, true),
 ];
 
 /** Mid-layers worn between Shirt and Jacket. Added to older installs on start-up; suggestions use at most one. */

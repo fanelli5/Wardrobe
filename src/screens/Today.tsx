@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Shuffle, ThumbsDown } from 'lucide-react';
+import { Palette, Plus, Shuffle, ThumbsDown } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, localDate } from '../db/db';
 import { getDraft, resetDraft, setDraft, useDraft } from '../app/draft';
@@ -12,6 +12,7 @@ import { SlotRow } from '../components/SlotRow';
 import { BackupBanner } from '../components/BackupBanner';
 import { InstallHint } from '../components/InstallHint';
 import { suggest } from '../domain/suggest';
+import { colorReport } from '../domain/color';
 import { applyReject } from '../domain/learn';
 import { saveLog } from '../db/logs';
 import { bandFor, describe, isClear, toUnits } from '../domain/weather';
@@ -37,6 +38,12 @@ export default function Today() {
 
   const active = useMemo(() => (items ?? []).filter((i) => !i.archived), [items]);
   const units = settings?.units ?? 'F';
+  // Soft color advice for whatever is on screen, hand-built or suggested.
+  const colorTip = useMemo(() => {
+    const byId = new Map(active.map((i) => [i.id, i]));
+    const pieces = Object.entries(picks).filter(([, id]) => id && byId.has(id)).map(([slotId, id]) => ({ slotId, color: byId.get(id!)!.color }));
+    return colorReport(pieces).issues[0] ?? '';
+  }, [picks, active]);
   const weather = fc.kind === 'ok' ? fc.f : null;
   const band = weather ? bandFor(weather.apparentHigh) : null;
 
@@ -145,7 +152,7 @@ export default function Today() {
       </header>
       <InstallHint />
       <BackupBanner hasItems={active.length > 0} />
-      <div className="rows" style={{ paddingBottom: 96 }}>
+      <div className="rows" style={{ paddingBottom: colorTip ? 124 : 96 }}>
         {(slots ?? []).map((s, i) => (
           <SlotRow
             key={s.id}
@@ -162,9 +169,10 @@ export default function Today() {
         ))}
       </div>
       {lastSuggestion && (
-        <button className="notthis" onClick={onReject}><ThumbsDown size={14} />Not this</button>
+        <button className={'notthis' + (colorTip ? ' up' : '')} onClick={onReject}><ThumbsDown size={14} />Not this</button>
       )}
       <div className="dock">
+        {colorTip && <div className="tip" role="status" aria-atomic="true" aria-label="Color tip"><Palette size={14} aria-hidden="true" />{colorTip}</div>}
         <button className="btn btn-secondary" onClick={onSuggest} aria-label="Suggest"><Shuffle size={18} />Suggest</button>
         <button className={'btn btn-primary' + (flash ? ' done' : '')} onClick={onWear} disabled={!hasPick}>
           {flash ? 'Logged for today' : 'Wear this outfit'}

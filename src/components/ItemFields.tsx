@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Season, Slot, Warmth } from '../domain/types';
+import type { Season, Slot } from '../domain/types';
 import { SEASONS } from '../domain/types';
 
 export interface Fields {
@@ -7,7 +7,6 @@ export interface Fields {
   alsoSlotIds: string[];
   name: string;
   color: string;
-  warmth: Warmth | '';
   seasons: Season[];
   notes: string;
 }
@@ -32,7 +31,7 @@ export function DetailFields({ slots, f, set, startOpen = false }: { slots: Slot
   if (!open) {
     return (
       <div className="list">
-        <button className="li" onClick={() => setOpen(true)}>More details<span className="v">Name, warmth, seasons ›</span></button>
+        <button className="li" onClick={() => setOpen(true)}>More details<span className="v">Name, color, seasons ›</span></button>
       </div>
     );
   }
@@ -42,14 +41,6 @@ export function DetailFields({ slots, f, set, startOpen = false }: { slots: Slot
       <div className="list">
         <label className="li">Name<input value={f.name} placeholder="Green bomber" onChange={(e) => set({ name: e.target.value })} /></label>
         <label className="li">Color<input value={f.color} placeholder="Olive" onChange={(e) => set({ color: e.target.value })} /></label>
-        <label className="li">Warmth
-          <select value={f.warmth} onChange={(e) => set({ warmth: e.target.value as Warmth | '' })}>
-            <option value="">Not set</option>
-            <option value="light">Light</option>
-            <option value="medium">Medium</option>
-            <option value="heavy">Heavy</option>
-          </select>
-        </label>
       </div>
       <div className="lbl">Seasons</div>
       <div className="chips">

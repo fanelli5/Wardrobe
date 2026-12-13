@@ -26,3 +26,12 @@ test('a refused share keeps the file ready instead of reporting failure', async 
   expect(screen.getByRole('button', { name: 'Share backup' })).toBeTruthy();
   expect((await db.settings.get('settings'))?.lastBackupAt).toBeUndefined();
 });
+
+test('colors the app cannot read are listed so they can be fixed', async () => {
+  const b = new Blob(['x']);
+  const mk = (id: string, color?: string) => ({ id, slotId: 'shirt', alsoSlotIds: [], seasons: [], original: b, thumb: b, cutoutStatus: 'done' as const, archived: false, createdAt: 1, updatedAt: 1, color, name: `Item ${id}` });
+  await db.items.bulkAdd([mk('a', 'Navy'), mk('b', 'Seafoam-ish'), mk('c', undefined), mk('d', 'Seafoam-ish')]);
+  render(<Settings />);
+  expect(await screen.findByText(/Seafoam-ish/)).toBeTruthy();
+  expect(screen.queryByText(/Navy/)).toBeNull();
+});

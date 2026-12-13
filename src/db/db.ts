@@ -11,12 +11,22 @@ export class WardrobeDB extends Dexie {
 
   constructor() {
     super('wardrobe');
-    this.version(1).stores({
+    const stores = {
       slots: 'id, order',
       items: 'id, slotId, *alsoSlotIds, archived, createdAt, cutoutStatus',
       logs: 'date',
       affinity: 'key',
       settings: 'id',
+    };
+    this.version(1).stores(stores);
+    // v2 retires the built-in Socks slot. Runs once per install: an empty Socks slot is deleted;
+    // if any item uses it, it is only hidden so nothing saved is lost (Settings can show it again).
+    this.version(2).stores(stores).upgrade(async (tx) => {
+      const socks = await tx.table('slots').get('socks');
+      if (!socks || socks.isCustom) return;
+      const used = (await tx.table('items').where('slotId').equals('socks').count()) + (await tx.table('items').where('alsoSlotIds').equals('socks').count());
+      if (used) await tx.table('slots').update('socks', { hidden: true });
+      else await tx.table('slots').delete('socks');
     });
   }
 }

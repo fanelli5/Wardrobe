@@ -20,6 +20,7 @@ export interface Item {
   alsoSlotIds: string[];
   name?: string;
   color?: string;
+  /** No longer used or edited; kept so older saved items and backups still load unchanged. */
   warmth?: Warmth;
   seasons: Season[];
   notes?: string;

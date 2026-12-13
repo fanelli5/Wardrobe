@@ -7,6 +7,7 @@ import { geocode } from '../domain/weather';
 import { BackupError, exportBackup, importBackup, markBackedUp } from '../domain/backup';
 import { downloadModel, modelStore, processPending, refreshModelState } from '../images/bg';
 import type { Place, Slot } from '../domain/types';
+import { parseColor } from '../domain/color';
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n > 100 * 1024 * 1024 ? 0 : 1)} MB`;
 
@@ -14,6 +15,11 @@ export default function Settings() {
   const s = useSettings();
   const slots = useSlots(true);
   const pending = useLiveQuery(() => db.items.where('cutoutStatus').anyOf('pending', 'failed').count(), []);
+  // Color text the color tips can't read, so it can be reworded.
+  const unreadColors = useLiveQuery(async () => {
+    const texts = (await db.items.toArray()).filter((i) => !i.archived).map((i) => i.color?.trim()).filter((c): c is string => !!c);
+    return [...new Set(texts)].filter((c) => !parseColor(c).known).sort();
+  }, []);
   const model = useSyncExternalStore(modelStore.subscribe, modelStore.get);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,6 +111,16 @@ export default function Settings() {
 
         <div className="lbl">Slots</div>
         <SlotEditor slots={slots} />
+
+        {!!unreadColors?.length && (
+          <>
+            <div className="lbl">Colors</div>
+            <div className="list">
+              <div className="li" style={{ display: 'block', lineHeight: 1.4 }}>{unreadColors.join(', ')}</div>
+            </div>
+            <p className="foot">Color tips can’t read these, so they’re skipped. Try a plain color name like navy, olive or light blue.</p>
+          </>
+        )}
 
         <div className="lbl">Backup</div>
         <div className="list">

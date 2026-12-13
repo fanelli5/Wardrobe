@@ -32,15 +32,29 @@ test('coat is filled when freezing', () => {
   expect(o.coat).toBe('c1');
 });
 
-test('heavy items are never suggested when hot', () => {
-  for (const o of suggest(input({ items: closet(), band: 'hot', count: 20 }))) {
-    expect(o.jacket).not.toBe('j1');
-    expect(o.coat).toBeNull();
-  }
+test('coat stays empty when hot', () => {
+  for (const o of suggest(input({ items: closet(), band: 'hot', count: 20 }))) expect(o.coat).toBeNull();
 });
 
-test('light jacket is excluded in cold, heavy one chosen', () => {
-  for (const o of suggest(input({ items: closet(), band: 'cold', count: 10 }))) expect(o.jacket).toBe('j1');
+test('warmth values left on old items are ignored', () => {
+  const items = [item('shirt', { id: 'hs', warmth: 'heavy' }), item('pants', { id: 'p1' }), item('shoes', { id: 'f1' })];
+  const [o] = suggest(input({ items, band: 'hot' }));
+  expect(o.shirt).toBe('hs');
+});
+
+test('color principles steer suggestions toward the outfit that does not clash', () => {
+  const items = [item('shirt', { id: 'red', color: 'Red' }), item('pants', { id: 'pk', color: 'Khaki' }), item('shoes', { id: 'f1', color: 'White' }),
+    item('jacket', { id: 'grn', color: 'Kelly green' }), item('jacket', { id: 'nvy', color: 'Navy' })];
+  const [o] = suggest(input({ items, band: 'cool' }));
+  expect(o.jacket).toBe('nvy');
+});
+
+test('personal taste can still outweigh a color rule', () => {
+  const items = [item('shirt', { id: 'red', color: 'Red' }), item('pants', { id: 'pk', color: 'Khaki' }), item('shoes', { id: 'f1', color: 'White' }),
+    item('jacket', { id: 'grn', color: 'Kelly green' }), item('jacket', { id: 'nvy', color: 'Navy' })];
+  const affinity = new Map([[pairKey('red', 'grn'), 6], [pairKey('grn', 'pk'), 6]]);
+  const [o] = suggest(input({ items, band: 'cool', affinity }));
+  expect(o.jacket).toBe('grn');
 });
 
 test('jacket in warm only with a big daily spread', () => {

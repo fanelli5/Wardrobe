@@ -2,17 +2,17 @@ import { db, ensureSeeded, localDate } from './db';
 
 beforeEach(async () => { await db.delete(); await db.open(); });
 
-test('ensureSeeded creates the 13 default slots in body order', async () => {
+test('ensureSeeded creates the 12 default slots in body order', async () => {
   await ensureSeeded();
   const slots = await db.slots.orderBy('order').toArray();
-  expect(slots.map((s) => s.name)).toEqual(['Hat', 'Sunglasses', 'Coat', 'Jacket', 'Sweatshirt', 'Overshirt', 'Sweater', 'Shirt', 'Watch', 'Belt', 'Pants', 'Socks', 'Shoes']);
+  expect(slots.map((s) => s.name)).toEqual(['Hat', 'Sunglasses', 'Coat', 'Jacket', 'Sweatshirt', 'Overshirt', 'Sweater', 'Shirt', 'Watch', 'Belt', 'Pants', 'Shoes']);
   expect(slots.filter((s) => s.core).map((s) => s.id)).toEqual(['shirt', 'pants', 'shoes']);
 });
 
 test('ensureSeeded is idempotent and creates settings once', async () => {
   await ensureSeeded();
   await ensureSeeded();
-  expect(await db.slots.count()).toBe(13);
+  expect(await db.slots.count()).toBe(12);
   const s = await db.settings.get('settings');
   expect(s?.units).toBe('F');
   expect(s?.itemsSinceBackup).toBe(0);
@@ -79,4 +79,58 @@ test('a slot the person already added with the same name is not duplicated', asy
   expect(names.filter((n) => n === 'sweatshirt')).toHaveLength(1);
   expect(await db.slots.get('sweatshirt')).toBeUndefined();
   expect(await db.slots.get('sweater')).toBeDefined();
+});
+
+import Dexie from 'dexie';
+
+/** Write a database the way version 1 of the app left it, then reopen it with the current app. */
+async function asVersion1(fill: (old: Dexie) => Promise<void>) {
+  db.close();
+  await Dexie.delete('wardrobe');
+  const old = new Dexie('wardrobe');
+  old.version(1).stores({ slots: 'id, order', items: 'id, slotId, *alsoSlotIds, archived, createdAt, cutoutStatus', logs: 'date', affinity: 'key', settings: 'id' });
+  await old.open();
+  await fill(old);
+  old.close();
+  await db.open();
+}
+
+const blob = () => new Blob(['img']);
+const baseItem = (id: string, slotId: string, alsoSlotIds: string[] = []) =>
+  ({ id, slotId, alsoSlotIds, seasons: [], original: blob(), thumb: blob(), cutoutStatus: 'done', archived: false, createdAt: 1, updatedAt: 1 });
+
+test('upgrade removes an empty Socks slot and keeps everything else', async () => {
+  await asVersion1(async (old) => {
+    await old.table('slots').bulkAdd(OLD_SLOTS);
+    await old.table('items').add(baseItem('i1', 'shirt'));
+    await old.table('logs').add({ date: '2026-12-11', picks: { shirt: 'i1', socks: null } });
+    await old.table('settings').add({ id: 'settings', units: 'F', itemsSinceBackup: 3, installHintSeen: true });
+  });
+  await ensureSeeded();
+  expect(await db.slots.get('socks')).toBeUndefined();
+  expect(await db.items.get('i1')).toBeDefined();
+  expect((await db.logs.get('2026-12-11'))?.picks.shirt).toBe('i1');
+  expect((await db.settings.get('settings'))?.itemsSinceBackup).toBe(3);
+});
+
+test('upgrade hides Socks instead of deleting it when socks are saved, and stays hidden by choice only', async () => {
+  await asVersion1(async (old) => {
+    await old.table('slots').bulkAdd(OLD_SLOTS);
+    await old.table('items').add(baseItem('sk', 'socks'));
+  });
+  await ensureSeeded();
+  expect(await db.slots.get('socks')).toMatchObject({ hidden: true });
+  expect(await db.items.get('sk')).toBeDefined();
+  await db.slots.update('socks', { hidden: false });
+  await ensureSeeded();
+  expect(await db.slots.get('socks')).toMatchObject({ hidden: false });
+});
+
+test('upgrade keeps Socks hidden when an item only lists it as an extra slot', async () => {
+  await asVersion1(async (old) => {
+    await old.table('slots').bulkAdd(OLD_SLOTS);
+    await old.table('items').add(baseItem('x', 'shirt', ['socks']));
+  });
+  await ensureSeeded();
+  expect(await db.slots.get('socks')).toMatchObject({ hidden: true });
 });

@@ -1,6 +1,7 @@
 import type { Band, Item, Outfit, OutfitLog, Season, Slot } from './types';
 import { bandKey, pairKey } from './learn';
 import { MID_LAYER_IDS } from '../db/seed';
+import { colorReport } from './color';
 
 export interface SuggestInput {
   slots: Slot[];
@@ -19,7 +20,6 @@ export interface SuggestInput {
 
 const CANDIDATES = 300;
 const COLD: Band[] = ['cold', 'freezing'];
-const WARMISH: Band[] = ['hot', 'warm'];
 
 function daysBetween(a: string, b: string): number {
   const [y1, m1, d1] = a.split('-').map(Number);
@@ -31,10 +31,6 @@ function eligible(item: Item, slotId: string, inp: SuggestInput): boolean {
   if (item.archived) return false;
   if (item.slotId !== slotId && !item.alsoSlotIds.includes(slotId)) return false;
   if (item.seasons.length && !item.seasons.includes(inp.season)) return false;
-  if (inp.band && item.warmth) {
-    if (item.warmth === 'heavy' && WARMISH.includes(inp.band)) return false;
-    if (item.warmth === 'light' && COLD.includes(inp.band) && (slotId === 'coat' || slotId === 'jacket')) return false;
-  }
   return true;
 }
 
@@ -78,9 +74,11 @@ export function suggest(inp: SuggestInput): Outfit[] {
   const midKept = mid.some((p) => p.kept && inp.kept[p.slot.id]);
   const midOpen = midKept ? [] : mid.filter((p) => !p.kept && p.pool.length);
 
+  const byId = new Map(inp.items.map((i) => [i.id, i]));
   const score = (o: Outfit): number => {
     const ids = [...new Set(Object.values(o).filter((v): v is string => !!v))];
-    let s = 0;
+    // Color principles: a soft term next to personal taste, which can outweigh it over time.
+    let s = colorReport(Object.entries(o).filter(([, id]) => !!id).map(([slotId, id]) => ({ slotId, color: byId.get(id!)?.color }))).score;
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) s += inp.affinity.get(pairKey(ids[i], ids[j])) ?? 0;
     if (inp.band) for (const id of ids) s += 0.5 * (inp.affinity.get(bandKey(id, inp.band)) ?? 0);
     for (const id of ids) {

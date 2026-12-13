@@ -11,7 +11,7 @@ beforeEach(async () => { resetDraft(); await db.delete(); await db.open(); await
 
 test('empty closet shows empty rows, Suggest is harmless, Wear is disabled', async () => {
   render(<Today />);
-  expect((await screen.findAllByText('Nothing yet')).length).toBe(13);
+  expect((await screen.findAllByText('Nothing yet')).length).toBe(12);
   fireEvent.click(screen.getByRole('button', { name: 'Suggest' }));
   expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(true);
   expect(await db.logs.count()).toBe(0);
@@ -66,7 +66,7 @@ test('Wear uses the date at the moment of the tap', async () => {
 
 test('after adding first items to an empty closet, Today fills itself in', async () => {
   render(<Today />);
-  expect((await screen.findAllByText('Nothing yet')).length).toBe(13);
+  expect((await screen.findAllByText('Nothing yet')).length).toBe(12);
   await db.items.bulkAdd([it('s1', 'shirt', 'White oxford'), it('p1', 'pants', 'Raw denim'), it('f1', 'shoes', 'White sneakers')]);
   await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
 });
@@ -77,4 +77,20 @@ test('an untouched suggestion refreshes when more items are added', async () => 
   await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
   await db.items.add(it('s1', 'shirt', 'White oxford'));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Keep shirt' }).parentElement!.querySelector('.itemname')!.textContent).toBe('White oxford'));
+});
+
+const colored = (id: string, slotId: string, color: string): Item => ({ ...it(id, slotId, `${color} ${slotId}`), color });
+
+test('a clashing outfit shows a quiet color hint', async () => {
+  await db.items.bulkAdd([colored('s1', 'shirt', 'Red'), colored('p1', 'pants', 'Kelly green'), colored('f1', 'shoes', 'White')]);
+  render(<Today />);
+  const hint = await screen.findByRole('status', { name: 'Color tip' });
+  expect(hint.textContent).toContain('Red and green can clash');
+});
+
+test('an outfit without clashes shows no color hint', async () => {
+  await db.items.bulkAdd([colored('s1', 'shirt', 'White'), colored('p1', 'pants', 'Navy'), colored('f1', 'shoes', 'Brown')]);
+  render(<Today />);
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
+  expect(screen.queryByRole('status', { name: 'Color tip' })).toBeNull();
 });

@@ -154,7 +154,11 @@ a { color: var(--accent); text-decoration: none; }
   padding: 28px 16px 12px; display: flex; gap: 10px; align-items: center;
   background: linear-gradient(to bottom, transparent, var(--canvas) 40%);
 }
+.dock { flex-wrap: wrap; }
 .dock .btn-secondary { width: 128px; flex: none; }
+.tip { flex: 1 0 100%; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--ink2); margin-bottom: -2px; animation: tipin 180ms ease-out; }
+@keyframes tipin { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.notthis.up { bottom: calc(var(--tabbar-h) + 104px); }
 .dock .btn-primary { flex: 1; }
 .notthis { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 76px); z-index: 16; font-size: 14px; color: var(--ink2); background: var(--surface); border-radius: 16px; padding: 0 14px; height: 32px; display: inline-flex; align-items: center; gap: 6px; }
 

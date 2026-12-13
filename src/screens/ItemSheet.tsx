@@ -9,7 +9,7 @@ import { makeThumb } from '../images/process';
 import { processPending } from '../images/bg';
 import type { Item } from '../domain/types';
 
-const toFields = (i: Item): Fields => ({ slotId: i.slotId, alsoSlotIds: i.alsoSlotIds, name: i.name ?? '', color: i.color ?? '', warmth: i.warmth ?? '', seasons: i.seasons, notes: i.notes ?? '' });
+const toFields = (i: Item): Fields => ({ slotId: i.slotId, alsoSlotIds: i.alsoSlotIds, name: i.name ?? '', color: i.color ?? '', seasons: i.seasons, notes: i.notes ?? '' });
 
 export function ItemSheet({ item, onClose }: { item: Item | null; onClose: () => void }) {
   const slots = useSlots(true);
@@ -27,7 +27,7 @@ export function ItemSheet({ item, onClose }: { item: Item | null; onClose: () =>
     setF(next);
     await db.items.update(cur!.id, {
       slotId: next.slotId, alsoSlotIds: next.alsoSlotIds.filter((s) => s !== next.slotId),
-      name: next.name.trim() || undefined, color: next.color.trim() || undefined, warmth: next.warmth || undefined,
+      name: next.name.trim() || undefined, color: next.color.trim() || undefined,
       seasons: next.seasons, notes: next.notes.trim() || undefined, updatedAt: Date.now(),
     });
   }

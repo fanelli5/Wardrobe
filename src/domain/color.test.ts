@@ -21,7 +21,7 @@ test('unknown or empty text is marked unknown and scores nothing', () => {
   expect(parseColor('Seafoam-ish').known).toBe(false);
   expect(parseColor('').known).toBe(false);
   expect(parseColor(undefined).known).toBe(false);
-  expect(colorReport([p('shirt', 'Seafoam-ish'), p('pants', undefined)])).toEqual({ score: 0, issues: [] });
+  expect(colorReport([p('shirt', 'Seafoam-ish'), p('pants', undefined)])).toMatchObject({ score: 0, issues: [] });
 });
 
 test('an all-neutral outfit has no issues', () => {

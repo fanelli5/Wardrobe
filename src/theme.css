@@ -156,9 +156,11 @@ a { color: var(--accent); text-decoration: none; }
 }
 .dock { flex-wrap: wrap; }
 .dock .btn-secondary { width: 128px; flex: none; }
-.tip { flex: 1 0 100%; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--ink2); margin-bottom: -2px; animation: tipin 180ms ease-out; }
+.tip { flex: 1 0 100%; text-align: center; font-size: 13px; line-height: 18px; color: var(--ink2); margin-bottom: -2px; padding: 0 8px; animation: tipin 180ms ease-out; text-wrap: balance; }
+.tip svg { display: inline-block; vertical-align: -2px; margin-right: 5px; }
+.dock:has(.tip) { padding-top: 40px; background: linear-gradient(to bottom, transparent, var(--canvas) 34%); }
 @keyframes tipin { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-.notthis.up { bottom: calc(var(--tabbar-h) + 104px); }
+.notthis.up { bottom: calc(var(--tabbar-h) + 112px); }
 .dock .btn-primary { flex: 1; }
 .notthis { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 76px); z-index: 16; font-size: 14px; color: var(--ink2); background: var(--surface); border-radius: 16px; padding: 0 14px; height: 32px; display: inline-flex; align-items: center; gap: 6px; }
 

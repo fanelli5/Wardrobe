@@ -2,6 +2,7 @@ import type { Band, Item, Outfit, OutfitLog, Season, Slot } from './types';
 import { bandKey, pairKey } from './learn';
 import { MID_LAYER_IDS } from '../db/seed';
 import { colorReport } from './color';
+import { LAYER_TRIO, quarterZipFleece } from './rules';
 
 export interface SuggestInput {
   slots: Slot[];
@@ -15,6 +16,8 @@ export interface SuggestInput {
   clear: boolean;
   /** Rain, snow or storms in today's forecast. */
   wet?: boolean;
+  /** The wet weather is snow (for wording only). */
+  snow?: boolean;
   kept: Outfit; // only the slots the person chose to keep
   count: number;
   rng?: () => number;
@@ -34,6 +37,18 @@ function eligible(item: Item, slotId: string, inp: SuggestInput): boolean {
   if (item.slotId !== slotId && !item.alsoSlotIds.includes(slotId)) return false;
   if (item.seasons.length && !item.seasons.includes(inp.season)) return false;
   return true;
+}
+
+/** Days since each item was last worn, from logs before today. */
+function lastWornDays(inp: SuggestInput): Map<string, number> {
+  const lastWorn = new Map<string, number>();
+  for (const l of inp.logs) {
+    if (l.date === inp.today) continue;
+    const d = daysBetween(l.date, inp.today);
+    if (d <= 0) continue;
+    for (const id of Object.values(l.picks)) if (id) lastWorn.set(id, Math.min(lastWorn.get(id) ?? Infinity, d));
+  }
+  return lastWorn;
 }
 
 /** Should this slot get an item today (before checking that one exists)? */
@@ -65,13 +80,7 @@ export function suggest(inp: SuggestInput): Outfit[] {
   const bandLogs = inp.logs.filter((l) => l.date !== inp.today && (!inp.band || l.weather?.band === inp.band));
   const usage = (slotId: string) => (bandLogs.length ? bandLogs.filter((l) => !!l.picks[slotId]).length / bandLogs.length : 0);
 
-  const lastWorn = new Map<string, number>();
-  for (const l of inp.logs) {
-    if (l.date === inp.today) continue;
-    const d = daysBetween(l.date, inp.today);
-    if (d <= 0) continue;
-    for (const id of Object.values(l.picks)) if (id) lastWorn.set(id, Math.min(lastWorn.get(id) ?? Infinity, d));
-  }
+  const lastWorn = lastWornDays(inp);
 
   const plan = slots.map((slot) => {
     if (slot.id in inp.kept) return { slot, kept: true, pool: [] as Item[] };
@@ -101,6 +110,7 @@ export function suggest(inp: SuggestInput): Outfit[] {
     return s;
   };
 
+  const keptIds = new Set(Object.values(inp.kept).filter((v): v is string => !!v));
   const seen = new Map<string, { o: Outfit; s: number }>();
   for (let c = 0; c < CANDIDATES; c++) {
     const o: Outfit = {};
@@ -121,9 +131,40 @@ export function suggest(inp: SuggestInput): Outfit[] {
       if (o.belt) used.delete(o.belt);
       o.belt = null;
     }
+    // Never sweatshirt, jacket and coat together: drop one the person didn't keep, jacket first,
+    // since the coat is what the weather called for.
+    if (LAYER_TRIO.every((sl) => o[sl])) {
+      const drop = ['jacket', 'sweatshirt', 'coat'].find((sl) => !(sl in inp.kept));
+      if (drop) o[drop] = null;
+    }
+    // Never a quarter zip with a fleece (unless the person kept both).
+    const worn = Object.values(o).filter((v): v is string => !!v).map((id) => byId.get(id)).filter((i): i is Item => !!i);
+    const qf = quarterZipFleece(worn);
+    if (qf && !qf.every((i) => keptIds.has(i.id))) continue;
     const key = JSON.stringify(o);
     if (seen.has(key)) continue;
     seen.set(key, { o, s: score(o) + rng() * 0.3 });
   }
   return [...seen.values()].sort((a, b) => b.s - a.s).slice(0, inp.count).map((x) => x.o);
+}
+
+/** A very short, true reason an outfit was suggested, built from the same signals that scored it. */
+export function explain(inp: SuggestInput, o: Outfit): string {
+  const byId = new Map(inp.items.map((i) => [i.id, i]));
+  const ids = [...new Set(Object.values(o).filter((v): v is string => !!v && byId.has(v)))];
+  const reasons: string[] = [];
+  let worn = false;
+  for (let i = 0; i < ids.length && !worn; i++) for (let j = i + 1; j < ids.length; j++) if ((inp.affinity.get(pairKey(ids[i], ids[j])) ?? 0) > 0) { worn = true; break; }
+  if (worn) reasons.push('worn together before');
+  if (o.hat && inp.wet) reasons.push(inp.snow ? 'hat for the snow' : 'hat for the rain');
+  if (o.sunglasses && inp.clear) reasons.push('sunglasses for the sun');
+  if (o.coat && inp.band && COLD.includes(inp.band)) reasons.push('coat for the cold');
+  const pieces = Object.entries(o).filter(([, id]) => !!id && byId.has(id!)).map(([slotId, id]) => ({ slotId, color: byId.get(id!)!.color }));
+  reasons.push(...colorReport(pieces, { band: inp.band, season: inp.season }).good);
+  if (reasons.length) {
+    const [a, b] = reasons;
+    return `${a[0].toUpperCase()}${a.slice(1)}${b ? ` and ${b}` : ''}.`;
+  }
+  const last = lastWornDays(inp);
+  return ids.some((id) => (last.get(id) ?? Infinity) <= 3) ? 'Nothing clashes.' : 'Nothing clashes, and none of it was worn in the last few days.';
 }

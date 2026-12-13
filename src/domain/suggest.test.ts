@@ -1,4 +1,4 @@
-import { suggest, type SuggestInput } from './suggest';
+import { explain, suggest, type SuggestInput } from './suggest';
 import { applyLog, applyReject, pairKey } from './learn';
 import { DEFAULT_SLOTS } from '../db/seed';
 import type { Item, OutfitLog } from './types';
@@ -184,4 +184,45 @@ test('the belt follows whichever pants each outfit gets, including kept pants', 
   for (const o of suggest(input({ items, count: 10 }))) expect(o.belt).toBe(o.pants === 'jn' ? 'b1' : null);
   for (const o of suggest(input({ items, kept: { pants: 'jn' }, count: 5 }))) expect(o.belt).toBe('b1');
   for (const o of suggest(input({ items, kept: { pants: 'jg' }, count: 5 }))) expect(o.belt).toBeNull();
+});
+
+test('never a quarter zip with a fleece', () => {
+  const items = [...basics(), item('sweater', { id: 'qz', name: 'Quarter zip' }), item('jacket', { id: 'fl', name: 'Fleece jacket' }), item('jacket', { id: 'dj', name: 'Denim jacket' })];
+  const outs = suggest(input({ items, band: 'cold', count: 20 }));
+  expect(outs.length).toBeGreaterThan(0);
+  for (const o of outs) expect(o.sweater === 'qz' && o.jacket === 'fl').toBe(false);
+});
+
+test('never a sweatshirt, jacket and coat at once', () => {
+  const items = [...basics(), item('sweatshirt', { id: 'hd' }), item('jacket', { id: 'jk' }), item('coat', { id: 'ct' })];
+  const outs = suggest(input({ items, band: 'freezing', count: 20 }));
+  expect(outs.length).toBeGreaterThan(0);
+  for (const o of outs) expect(!!(o.sweatshirt && o.jacket && o.coat)).toBe(false);
+  for (const o of outs) expect(o.coat).toBe('ct'); // the coat is what freezing weather needs
+});
+
+test('the layer rule keeps what the person chose to keep', () => {
+  const items = [...basics(), item('sweatshirt', { id: 'hd' }), item('jacket', { id: 'jk' }), item('coat', { id: 'ct' })];
+  for (const o of suggest(input({ items, band: 'freezing', kept: { jacket: 'jk' }, count: 10 }))) {
+    expect(o.jacket).toBe('jk');
+    expect(!!(o.sweatshirt && o.coat)).toBe(false);
+  }
+});
+
+test('the explanation names real reasons from the rules and taste', () => {
+  const items = [item('shirt', { id: 's1', color: 'White' }), item('pants', { id: 'p1', color: 'Navy', name: 'Chinos' }), item('shoes', { id: 'f1', color: 'Brown' }),
+    item('belt', { id: 'b1', color: 'Brown' }), item('hat', { id: 'h1' })];
+  const o = { shirt: 's1', pants: 'p1', shoes: 'f1', belt: 'b1', hat: 'h1' };
+  const why = explain(input({ items, band: 'cool', wet: true }), o);
+  expect(why.length).toBeLessThan(55);
+  expect(why).toMatch(/hat for the rain/i);
+  expect(why).toMatch(/belt matches shoes|light and dark/i);
+  const worn = explain(input({ items, affinity: new Map([[pairKey('s1', 'p1'), 3]]) }), o);
+  expect(worn).toMatch(/^Worn together before/);
+});
+
+test('the explanation falls back to something true when no rule stands out', () => {
+  const items = basics();
+  const why = explain(input({ items, band: null }), { shirt: 's1', pants: 'p1', shoes: 'f1' });
+  expect(why).toBe('Nothing clashes, and none of it was worn in the last few days.');
 });

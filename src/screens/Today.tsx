@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Palette, Plus, Shuffle, ThumbsDown } from 'lucide-react';
+import { Lightbulb, Palette, Plus, Shuffle, ThumbsDown } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, localDate } from '../db/db';
 import { getDraft, resetDraft, setDraft, useDraft } from '../app/draft';
@@ -11,11 +11,12 @@ import { useAddItem } from '../app/AddItemContext';
 import { SlotRow } from '../components/SlotRow';
 import { BackupBanner } from '../components/BackupBanner';
 import { InstallHint } from '../components/InstallHint';
-import { suggest } from '../domain/suggest';
+import { explain, suggest, type SuggestInput } from '../domain/suggest';
+import { hardConflicts } from '../domain/rules';
 import { colorReport } from '../domain/color';
 import { applyReject } from '../domain/learn';
 import { saveLog } from '../db/logs';
-import { bandFor, describe, isClear, isWet, toUnits } from '../domain/weather';
+import { bandFor, describe, isClear, isSnow, isWet, toUnits } from '../domain/weather';
 import { seasonFor } from '../domain/season';
 import type { Outfit, OutfitLog } from '../domain/types';
 
@@ -38,11 +39,24 @@ export default function Today() {
 
   const active = useMemo(() => (items ?? []).filter((i) => !i.archived), [items]);
   const units = settings?.units ?? 'F';
-  // Soft color advice for whatever is on screen, hand-built or suggested.
+  const wx = fc.kind === 'ok' ? fc.f : null;
+  // A short reason for an untouched suggestion.
+  const why = useMemo(() => {
+    if (!lastSuggestion || JSON.stringify(lastSuggestion) !== JSON.stringify(picks) || !slots || !logs || !affinityRows) return '';
+    const inp: SuggestInput = {
+      slots, items: active, logs, today, affinity: new Map(affinityRows.map((a) => [a.key, a.score])),
+      band: wx ? bandFor(wx.apparentHigh) : null, spread: wx ? wx.high - wx.low : 0,
+      season: seasonFor(new Date(), settings?.location?.lat ?? 40),
+      clear: wx ? isClear(wx.code) : false, wet: wx ? isWet(wx.code) : false, snow: wx ? isSnow(wx.code) : false,
+      kept: {}, count: 1,
+    };
+    return explain(inp, picks);
+  }, [lastSuggestion, picks, slots, logs, affinityRows, active, today, wx, settings?.location?.lat]);
+  // Advice for whatever is on screen: personal rules first, then color clashes.
   const colorTip = useMemo(() => {
     const byId = new Map(active.map((i) => [i.id, i]));
-    const pieces = Object.entries(picks).filter(([, id]) => id && byId.has(id)).map(([slotId, id]) => ({ slotId, color: byId.get(id!)!.color }));
-    return colorReport(pieces).issues[0] ?? '';
+    const pieces = Object.entries(picks).filter(([, id]) => id && byId.has(id)).map(([slotId, id]) => ({ slotId, item: byId.get(id!)! }));
+    return hardConflicts(pieces)[0] ?? colorReport(pieces.map((p) => ({ slotId: p.slotId, color: p.item.color }))).issues[0] ?? '';
   }, [picks, active]);
   const weather = fc.kind === 'ok' ? fc.f : null;
   const band = weather ? bandFor(weather.apparentHigh) : null;
@@ -67,6 +81,7 @@ export default function Today() {
           season: seasonFor(new Date(), settings?.location?.lat ?? 40),
           clear: weather ? isClear(weather.code) : false,
           wet: weather ? isWet(weather.code) : false,
+          snow: weather ? isSnow(weather.code) : false,
           kept: keptOutfit, count: 12,
         });
       }
@@ -153,7 +168,7 @@ export default function Today() {
       </header>
       <InstallHint />
       <BackupBanner hasItems={active.length > 0} />
-      <div className="rows" style={{ paddingBottom: colorTip ? 124 : 96 }}>
+      <div className="rows" style={{ paddingBottom: colorTip || why ? 124 : 96 }}>
         {(slots ?? []).map((s, i) => (
           <SlotRow
             key={s.id}
@@ -170,10 +185,12 @@ export default function Today() {
         ))}
       </div>
       {lastSuggestion && (
-        <button className={'notthis' + (colorTip ? ' up' : '')} onClick={onReject}><ThumbsDown size={14} />Not this</button>
+        <button className={'notthis' + (colorTip || why ? ' up' : '')} onClick={onReject}><ThumbsDown size={14} />Not this</button>
       )}
       <div className="dock">
-        {colorTip && <div className="tip" role="status" aria-atomic="true" aria-label="Color tip"><Palette size={14} aria-hidden="true" />{colorTip}</div>}
+        {colorTip
+          ? <div className="tip" role="status" aria-atomic="true" aria-label="Outfit tip"><Palette size={14} aria-hidden="true" />{colorTip}</div>
+          : why && <div className="tip" role="status" aria-atomic="true" aria-label="Why this outfit"><Lightbulb size={14} aria-hidden="true" />{why}</div>}
         <button className="btn btn-secondary" onClick={onSuggest} aria-label="Suggest"><Shuffle size={18} />Suggest</button>
         <button className={'btn btn-primary' + (flash ? ' done' : '')} onClick={onWear} disabled={!hasPick}>
           {flash ? 'Logged for today' : 'Wear this outfit'}

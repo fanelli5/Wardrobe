@@ -84,7 +84,7 @@ const colored = (id: string, slotId: string, color: string): Item => ({ ...it(id
 test('a clashing outfit shows a quiet color hint', async () => {
   await db.items.bulkAdd([colored('s1', 'shirt', 'Red'), colored('p1', 'pants', 'Kelly green'), colored('f1', 'shoes', 'White')]);
   render(<Today />);
-  const hint = await screen.findByRole('status', { name: 'Color tip' });
+  const hint = await screen.findByRole('status', { name: 'Outfit tip' });
   expect(hint.textContent).toContain('Red and green can clash');
 });
 
@@ -92,5 +92,21 @@ test('an outfit without clashes shows no color hint', async () => {
   await db.items.bulkAdd([colored('s1', 'shirt', 'White'), colored('p1', 'pants', 'Navy'), colored('f1', 'shoes', 'Brown')]);
   render(<Today />);
   await waitFor(() => expect((screen.getByRole('button', { name: 'Wear this outfit' }) as HTMLButtonElement).disabled).toBe(false));
-  expect(screen.queryByRole('status', { name: 'Color tip' })).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Outfit tip' })).toBeNull();
+});
+
+test('a suggestion comes with a short reason', async () => {
+  await db.items.bulkAdd([colored('s1', 'shirt', 'White'), colored('p1', 'pants', 'Navy'), colored('f1', 'shoes', 'Brown'), colored('b1', 'belt', 'Brown')]);
+  render(<Today />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Suggest' }));
+  const why = await screen.findByRole('status', { name: 'Why this outfit' });
+  expect(why.textContent!.length).toBeGreaterThan(5);
+});
+
+test('a hand-built quarter zip with fleece gets a hint', async () => {
+  await db.items.bulkAdd([it('q', 'sweater', 'Quarter zip'), it('f', 'jacket', 'Fleece'), it('p1', 'pants', 'Jeans')]);
+  const { setDraft } = await import('../app/draft');
+  setDraft({ date: localDate(), initialised: true, touched: true, picks: { sweater: 'q', jacket: 'f', pants: 'p1' }, source: 'manual' });
+  render(<Today />);
+  expect((await screen.findByRole('status', { name: 'Outfit tip' })).textContent).toContain('Quarter zips don’t go with fleece');
 });

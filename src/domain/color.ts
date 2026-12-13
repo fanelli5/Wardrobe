@@ -95,6 +95,8 @@ export interface ColorReport {
   score: number;
   /** Short hints for real problems, most important first. */
   issues: string[];
+  /** What the outfit does well, in a few words each, most notable first. */
+  good: string[];
 }
 
 const TOPS = ['shirt'];
@@ -114,6 +116,7 @@ export function colorReport(pieces: { slotId: string; color?: string }[], ctx: C
   const parsed = pieces.map((p) => ({ slotId: p.slotId, c: parseColor(p.color) })).filter((p) => p.c.known);
   let score = 0;
   const issues: string[] = [];
+  const good: string[] = [];
 
   // Accent colors, each family counted once.
   const accents = new Map<string, Tone>();
@@ -130,25 +133,34 @@ export function colorReport(pieces: { slotId: string; color?: string }[], ctx: C
         const both = !a.muted && !b.muted;
         score -= both ? 1.5 : 0.75;
         if (both) issues.push(`${cap(a.family)} and ${b.family} can clash`);
-      } else score += 0.3; // tonal, analogous or complementary
+      } else {
+        score += 0.3; // tonal, analogous or complementary
+        good.push(`${a.family} and ${b.family} go together`);
+      }
     }
   if (weight > 2) {
     score -= 1.5 * (weight - 2);
     issues.push('A lot of colors at once');
-  } else if (list.length === 1) score += 0.5; // one accent among neutrals
+  } else if (list.length === 1) {
+    score += 0.5; // one accent among neutrals
+    good.push(`${list[0].family} against neutrals`);
+  }
 
   // Belt and shoes leather should match.
   const leather = (slot: string) => parsed.find((p) => p.slotId === slot)?.c.tones.find((t) => t.leather)?.leather;
   const belt = leather('belt'), shoes = leather('shoes');
   if (belt && shoes) {
-    if (belt === shoes) score += 0.5;
+    if (belt === shoes) { score += 0.5; good.unshift('belt matches shoes'); }
     else { score -= 1.5; issues.push(`Belt and shoes don’t match (${belt} and ${shoes})`); }
   }
 
   // A brown watch strap (or one the text calls leather) should match the shoes.
   const watch = parsed.find((p) => p.slotId === 'watch')?.c;
   const strap = watch?.tones.find((t) => t.leather === 'brown' || (t.leather && watch.leatherWord))?.leather;
-  if (strap && shoes) score += strap === shoes ? 0.3 : -0.75;
+  if (strap && shoes) {
+    score += strap === shoes ? 0.3 : -0.75;
+    if (strap === shoes) good.push('watch strap matches shoes');
+  }
 
   // One pattern at a time.
   const patterns = parsed.map((p) => p.c.pattern).filter((x): x is string => !!x);
@@ -167,7 +179,7 @@ export function colorReport(pieces: { slotId: string; color?: string }[], ctx: C
   const lt = lightOf(TOPS), lb = lightOf(BOTTOMS);
   if (lt !== undefined && lb !== undefined) {
     const gap = Math.abs(lt - lb);
-    if (gap >= 35) score += 0.4;
+    if (gap >= 35) { score += 0.4; good.push('light and dark contrast'); }
     else if (gap < 20 && lt > 30 && lt < 70 && lb > 30 && lb < 70) score -= 0.5;
   }
 
@@ -178,10 +190,13 @@ export function colorReport(pieces: { slotId: string; color?: string }[], ctx: C
   if (heat && lights.length) {
     const avg = lights.reduce((a, b) => a + b, 0) / lights.length;
     const lean = (avg - 50) / 50; // -1 dark .. +1 light
-    score += Math.max(0, heat * lean) * 0.6;
+    const bonus = Math.max(0, heat * lean) * 0.6;
+    score += bonus;
+    if (bonus >= 0.15) good.push(heat > 0 ? 'light colors for the heat' : 'dark colors for the cold');
   }
+  if (!list.length && parsed.length >= 3 && !patterns.length) good.push('all neutral colors');
 
-  return { score: Math.round(score * 100) / 100, issues };
+  return { score: Math.round(score * 100) / 100, issues, good };
 }
 
 

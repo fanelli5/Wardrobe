@@ -134,3 +134,9 @@ test('upgrade keeps Socks hidden when an item only lists it as an extra slot', a
   await ensureSeeded();
   expect(await db.slots.get('socks')).toMatchObject({ hidden: true });
 });
+
+test('live views re-read items from storage after a save instead of reusing cached photo blobs', () => {
+  // Safari can leave a cached Blob pointing at storage a save has replaced, which shows as a "?" image
+  // until the app restarts. With Dexie's live-query cache off, views always read fresh blobs.
+  expect((db as unknown as { _options: { cache?: string } })._options.cache).toBe('disabled');
+});

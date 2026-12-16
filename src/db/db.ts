@@ -10,7 +10,8 @@ export class WardrobeDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
 
   constructor() {
-    super('wardrobe');
+    // No live-query cache: after a save, Safari can leave cached photo Blobs pointing at replaced storage ("?" images until restart).
+    super('wardrobe', { cache: 'disabled' });
     const stores = {
       slots: 'id, order',
       items: 'id, slotId, *alsoSlotIds, archived, createdAt, cutoutStatus',
